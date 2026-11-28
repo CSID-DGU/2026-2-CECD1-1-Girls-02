@@ -258,7 +258,12 @@ class AiGenerationLog(Base):
     prompt_version: Mapped[str] = mapped_column(String(50))
     status: Mapped[GenerationStatus] = mapped_column(_enum(GenerationStatus))
     action: Mapped[DraftAction] = mapped_column(_enum(DraftAction))
+    # latency_ms is the existing Ollama request duration. The other values
+    # make RAG and orchestration bottlenecks observable without changing APIs.
     latency_ms: Mapped[int]
+    retrieval_latency_ms: Mapped[int | None]
+    context_latency_ms: Mapped[int | None]
+    orchestration_latency_ms: Mapped[int | None]
     input_tokens: Mapped[int | None]
     output_tokens: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(

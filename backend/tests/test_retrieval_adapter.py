@@ -55,6 +55,9 @@ class FakeRetrievalService:
             raise self.error
         return self.response
 
+    def warmup(self) -> None:
+        self.warmed = True
+
 
 def _accepts_agent_protocol(search: OfficialKnowledgeSearch) -> OfficialKnowledgeSearch:
     return search
@@ -106,6 +109,13 @@ class OfficialRetrievalAdapterTests(unittest.TestCase):
     def test_returns_empty_tuple_for_empty_search_response(self) -> None:
         service = FakeRetrievalService(SearchResponse((), elapsed_ms=1.0))
         self.assertEqual(OfficialRetrievalAdapter(service).search_official("질문", top_k=5), ())
+
+    def test_warmup_delegates_to_the_retrieval_service(self) -> None:
+        service = FakeRetrievalService()
+
+        OfficialRetrievalAdapter(service).warmup()
+
+        self.assertTrue(service.warmed)
 
     def test_translates_expected_retrieval_errors_to_safe_agent_boundary(self) -> None:
         error = OfficialSearchExecutionError("embedding failed")

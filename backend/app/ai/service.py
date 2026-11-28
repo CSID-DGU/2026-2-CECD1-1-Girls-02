@@ -5,11 +5,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.handoff import requires_individual_order_handoff
 from app.ai.models import DraftResult, EvidenceKind
+from app.ai.privacy import redact_pii
 from app.ai.runtime import get_rag_agent_runtime
 from app.core.errors import AppError, ErrorCode
 from app.db.models import (
@@ -20,7 +20,6 @@ from app.db.models import (
     Inquiry,
     InquiryStatus,
 )
-from app.ai.privacy import redact_pii
 
 
 class AgentGraph(Protocol):
@@ -46,7 +45,7 @@ class InquiryAiService:
         self._graph = graph
 
     @classmethod
-    def from_runtime(cls, session: Session) -> "InquiryAiService":
+    def from_runtime(cls, session: Session) -> InquiryAiService:
         return cls(session, get_rag_agent_runtime().graph)
 
     def generate_draft(self, command: InquiryAiCommand) -> DraftResult:
@@ -68,9 +67,9 @@ class InquiryAiService:
         )
         result = state.get("result")
         if not isinstance(result, DraftResult):
-            raise RuntimeError("RAG Agent completed without a DraftResult")
+            raise TypeError("RAG Agent completed without a DraftResult")
 
-        self._persist_result(command.inquiry_id, result)
+        self._persist_result(command.inquiry_id, result, state)
         return result
 
     def _load_inquiry_text(self, inquiry_id: int) -> str:
@@ -86,7 +85,12 @@ class InquiryAiService:
                 f"제목: {inquiry.title}\n내용: {inquiry.content}"
             )           
 
-    def _persist_result(self, inquiry_id: int, result: DraftResult) -> None:
+    def _persist_result(
+        self,
+        inquiry_id: int,
+        result: DraftResult,
+        state: Mapping[str, object],
+    ) -> None:
         with self._session.begin():
             # Re-check under a row lock: a concurrent request must not overwrite a result.
             inquiry = self._session.get(Inquiry, inquiry_id, with_for_update=True)
@@ -109,6 +113,9 @@ class InquiryAiService:
                 status=result.event.status,
                 action=result.action,
                 latency_ms=result.event.latency_ms,
+                retrieval_latency_ms=_timing(state, "retrieval_latency_ms"),
+                context_latency_ms=_timing(state, "context_latency_ms"),
+                orchestration_latency_ms=_timing(state, "orchestration_latency_ms"),
             )
             generation.sources = self._sources_from(result)
 
@@ -135,3 +142,8 @@ class InquiryAiService:
                     )
                 )
         return sources
+
+
+def _timing(state: Mapping[str, object], key: str) -> int | None:
+    value = state.get(key)
+    return value if isinstance(value, int) and value >= 0 else None

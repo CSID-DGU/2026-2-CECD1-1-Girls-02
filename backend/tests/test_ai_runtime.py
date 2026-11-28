@@ -37,3 +37,19 @@ def test_runtime_composes_retriever_ollama_and_graph_from_settings():
     assert build_graph.call_args.kwargs["top_k"] == 3
     assert runtime.search is search
     assert runtime.graph is graph
+
+
+def test_runtime_warmup_delegates_to_the_retrieval_adapter():
+    settings = Settings()
+    search = type("Search", (), {"warmup": lambda self: setattr(self, "warmed", True)})()
+
+    with (
+        patch("app.ai.runtime.OfficialRetrievalAdapter.connect", return_value=search),
+        patch("app.ai.runtime.OllamaClient"),
+        patch("app.ai.runtime.build_rag_agent_graph", return_value=object()),
+    ):
+        runtime = build_rag_agent_runtime(settings)
+
+    runtime.warmup()
+
+    assert search.warmed

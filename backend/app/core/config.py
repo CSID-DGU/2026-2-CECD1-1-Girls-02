@@ -3,7 +3,6 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -16,6 +15,7 @@ class Settings(BaseSettings):
     chroma_official_collection: str = "brand_a_official_knowledge"
     rag_embedding_model: str = "BAAI/bge-m3"
     rag_top_k: int = 5
+    rag_warmup_on_startup: bool = False
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.1:8b"
     ollama_timeout_seconds: float = 20.0

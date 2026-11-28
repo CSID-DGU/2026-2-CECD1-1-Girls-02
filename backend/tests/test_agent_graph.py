@@ -73,6 +73,9 @@ class AgentGraphTests(unittest.TestCase):
         self.assertEqual(search.calls, 1)
         self.assertEqual(client.calls, 1)
         self.assertEqual(result["context"].selected_chunk_ids, ["membership-1"])
+        self.assertGreaterEqual(result["retrieval_latency_ms"], 0)
+        self.assertGreaterEqual(result["context_latency_ms"], 0)
+        self.assertGreaterEqual(result["orchestration_latency_ms"], 0)
 
     def test_order_inquiry_bypasses_search_and_model_then_escalates(self):
         search = FakeSearch([_official_hit()])
@@ -85,6 +88,7 @@ class AgentGraphTests(unittest.TestCase):
         self.assertIs(result["result"].event.status, GenerationStatus.RULE_ESCALATED)
         self.assertEqual(search.calls, 0)
         self.assertEqual(client.calls, 0)
+        self.assertGreaterEqual(result["orchestration_latency_ms"], 0)
 
     def test_personal_account_question_bypasses_search_and_model_then_escalates(self):
         search = FakeSearch([_official_hit()])

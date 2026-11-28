@@ -151,9 +151,9 @@ def ask(
     state = agent.invoke({"inquiry_text": message})
     result = state.get("result")
     if not isinstance(result, DraftResult):
-        raise RuntimeError("RAG Agent completed without a DraftResult")
+        raise TypeError("RAG Agent completed without a DraftResult")
     evidence = _evidence_of(state, result)
-    log = _new_log(request_id, result, evidence)
+    log = _new_log(request_id, result, evidence, state)
 
     # 3) 검색·모델 장애는 오류로 응답한다. 실행 기록은 지표 계산을 위해 남긴다.
     if state.get("retrieval_failed"):
@@ -191,7 +191,17 @@ def ask(
     )
 
 
-def _new_log(request_id: str, result: DraftResult, evidence: list[ChatEvidence]) -> AiGenerationLog:
+def _timing_from_state(state: Mapping[str, Any], key: str) -> int | None:
+    value = state.get(key)
+    return value if isinstance(value, int) and value >= 0 else None
+
+
+def _new_log(
+    request_id: str,
+    result: DraftResult,
+    evidence: list[ChatEvidence],
+    state: Mapping[str, Any],
+) -> AiGenerationLog:
     log = AiGenerationLog(
         request_id=request_id,
         purpose=GenerationPurpose.CHAT_ANSWER,
@@ -200,6 +210,9 @@ def _new_log(request_id: str, result: DraftResult, evidence: list[ChatEvidence])
         status=result.event.status,
         action=result.action,
         latency_ms=result.event.latency_ms,
+        retrieval_latency_ms=_timing_from_state(state, "retrieval_latency_ms"),
+        context_latency_ms=_timing_from_state(state, "context_latency_ms"),
+        orchestration_latency_ms=_timing_from_state(state, "orchestration_latency_ms"),
     )
     log.sources = [
         AiGenerationSource(

@@ -10,12 +10,13 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
+from rag.app.retrieval.official import OfficialSearchSettings
+
 from app.ai.agent import build_rag_agent_graph
 from app.ai.ollama import OllamaClient
 from app.ai.orchestrator import DraftOrchestrator
 from app.ai.retrieval_adapter import OfficialRetrievalAdapter
 from app.core.config import Settings
-from rag.app.retrieval.official import OfficialSearchSettings
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,10 @@ class RagAgentRuntime:
     search: OfficialRetrievalAdapter
     orchestrator: DraftOrchestrator
     graph: Any
+
+    def warmup(self) -> None:
+        """Load the query embedder before the first customer request."""
+        self.search.warmup()
 
 
 def build_rag_agent_runtime(settings: Settings) -> RagAgentRuntime:

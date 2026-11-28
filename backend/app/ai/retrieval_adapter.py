@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from app.ai.context import RetrievedChunk
 from rag.app.retrieval.contracts import (
     KnowledgeScope,
     Retriever,
@@ -15,6 +14,8 @@ from rag.app.retrieval.official import (
     OfficialSearchError,
     OfficialSearchSettings,
 )
+
+from app.ai.context import RetrievedChunk
 
 
 class OfficialRetrievalUnavailable(RuntimeError):
@@ -30,7 +31,7 @@ class OfficialRetrievalAdapter:
     @classmethod
     def connect(
         cls, settings: OfficialSearchSettings | None = None
-    ) -> "OfficialRetrievalAdapter":
+    ) -> OfficialRetrievalAdapter:
         try:
             return cls(OfficialKnowledgeSearchService.connect(settings))
         except OfficialSearchError as error:
@@ -48,6 +49,16 @@ class OfficialRetrievalAdapter:
         except OfficialSearchError as error:
             raise OfficialRetrievalUnavailable("Official knowledge retrieval is unavailable") from error
         return tuple(self._to_retrieved_chunk(hit) for hit in response.hits)
+
+    def warmup(self) -> None:
+        """Eagerly load the query embedder without issuing a customer search."""
+        warmup = getattr(self._service, "warmup", None)
+        if not callable(warmup):
+            raise OfficialRetrievalUnavailable("Official knowledge retrieval does not support warmup")
+        try:
+            warmup()
+        except OfficialSearchError as error:
+            raise OfficialRetrievalUnavailable("Official knowledge retrieval warmup failed") from error
 
     @staticmethod
     def _to_retrieved_chunk(hit: SearchHit) -> RetrievedChunk:
