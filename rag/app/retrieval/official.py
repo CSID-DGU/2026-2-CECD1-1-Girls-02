@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-import os
 from typing import Any
 
 from .contracts import KnowledgeScope, Retriever, SearchRequest, SearchResponse
 from .dense import BgeM3Embedder, ChromaDenseRetriever, Embedder
-
 
 OFFICIAL_COLLECTION = "brand_a_official_knowledge"
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-m3"
@@ -43,7 +42,7 @@ class OfficialSearchSettings:
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
 
     @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None) -> "OfficialSearchSettings":
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> OfficialSearchSettings:
         values = os.environ if environ is None else environ
         host = values.get("CHROMA_HOST", "localhost").strip()
         collection = values.get("CHROMA_OFFICIAL_COLLECTION", OFFICIAL_COLLECTION).strip()
@@ -78,7 +77,7 @@ class OfficialKnowledgeSearchService(Retriever):
         *,
         client_factory: Callable[..., Any] | None = None,
         embedder: Embedder | None = None,
-    ) -> "OfficialKnowledgeSearchService":
+    ) -> OfficialKnowledgeSearchService:
         settings = settings or OfficialSearchSettings.from_env()
         if client_factory is None:
             try:
@@ -120,3 +119,10 @@ class OfficialKnowledgeSearchService(Retriever):
             return self._retriever.search(request)
         except Exception as exc:
             raise OfficialSearchExecutionError("Official dense retrieval failed") from exc
+
+    def warmup(self) -> None:
+        """Prepare the configured BGE-M3 query embedder before serving requests."""
+        try:
+            self._retriever.warmup()
+        except Exception as exc:
+            raise OfficialSearchExecutionError("Official dense retrieval warmup failed") from exc

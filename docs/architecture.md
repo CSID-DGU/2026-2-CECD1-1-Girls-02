@@ -2,7 +2,7 @@
 
 ## 전체 시스템 구성
 
-eVOC는 Backend, AI Orchestrator, RAG Retrieval을 하나의 FastAPI 애플리케이션에 포함한다. 이 세 모듈은 별도의 HTTP 서비스로 나누지 않고 Python 내부 호출로 연동한다. PostgreSQL은 업무 데이터를 관리하는 별도 DB 서비스이며, Chroma는 초기 단계에서 애플리케이션과 같은 실행 환경의 로컬 `PersistentClient`로 사용한다. Local LLM은 별도 GPU 서버의 Ollama에서 실행한다.
+eVOC는 Backend, AI Orchestrator, RAG Retrieval을 하나의 FastAPI 애플리케이션에 포함한다. 이 세 모듈은 별도의 HTTP 서비스로 나누지 않고 Python 내부 호출로 연동한다. PostgreSQL은 업무 데이터를 관리하는 별도 DB 서비스이며, Chroma는 HTTP 서버 모드로 실행해 FastAPI와 RAG 도구가 공용 컬렉션에 접근한다. Local LLM은 별도 GPU 서버의 Ollama에서 실행한다.
 
 프론트엔드는 이 문서의 백엔드 골격 및 배포 설계 범위에 포함하지 않는다.
 
@@ -27,8 +27,8 @@ RAG Retrieval은 검색 결과와 출처만 반환하며 Local LLM을 직접 호
 
 1. **FastAPI 애플리케이션**: Backend, AI Orchestrator, RAG Retrieval을 함께 배포하고 Python 내부 함수 호출로 연동한다.
 2. **PostgreSQL**: FastAPI 애플리케이션과 분리된 DB 서비스로 운영한다.
-3. **Chroma**: 초기에는 로컬 `PersistentClient`로 사용한다.
-4. **Ollama**: 별도 GPU 서버에서 Local LLM을 실행한다. 이번 초기 골격에는 서버 연결 코드를 포함하지 않는다.
+3. **Chroma**: HTTP 서버 모드의 공용 벡터 저장소를 사용한다. 접속 주소는 `CHROMA_HOST`, `CHROMA_PORT` 환경 변수로 설정한다.
+4. **Ollama**: 별도 GPU 서버에서 Local LLM을 실행하며, FastAPI의 AI Orchestrator가 환경 변수로 설정된 주소를 통해 호출한다.
 
 ## 실시간 AI 처리 흐름
 
@@ -44,7 +44,7 @@ RAG Retrieval은 검색 결과와 출처만 반환하며 Local LLM을 직접 호
 
 1. 적재 대상 FAQ/VOC 데이터를 수집한다.
 2. RAG Pipeline이 전처리, 청킹, 메타데이터 구성을 수행한다.
-3. 공통 임베딩·인덱스 구성 요소를 통해 임베딩을 생성하고 Chroma에 적재한다.
+3. `BAAI/bge-m3` 임베딩으로 벡터를 생성하고 Chroma에 적재한다. 실시간 질의도 동일 모델로 임베딩한다.
 4. RAG Retrieval이 갱신된 인덱스를 실시간 검색에 사용한다.
 
 원본 데이터, 특히 개인정보를 포함할 수 있는 파일은 Git으로 관리하지 않는다. 적재 작업은 실시간 질의 처리 경로와 분리한다.

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from time import perf_counter
-from typing import Any, Protocol, Sequence
+from typing import Any, Protocol
 
 from .contracts import Retriever, SearchHit, SearchRequest, SearchResponse
 from .filters import chroma_where
@@ -24,13 +25,17 @@ class BgeM3Embedder:
     def encode(self, texts: Sequence[str]) -> Sequence[Sequence[float]]:
         if self._model is None:
             try:
-                from FlagEmbedding import BGEM3FlagModel
                 import torch
+                from FlagEmbedding import BGEM3FlagModel
             except ImportError as exc:  # pragma: no cover - deployment dependency
                 raise RuntimeError("Install FlagEmbedding to use BGE-M3") from exc
             use_fp16 = torch.cuda.is_available() if self.use_fp16 is None else self.use_fp16
             self._model = BGEM3FlagModel(self.model_name, use_fp16=use_fp16)
         return self._model.encode(list(texts), return_dense=True)["dense_vecs"]
+
+    def warmup(self) -> None:
+        """Load BGE-M3 and execute one embedding before customer traffic arrives."""
+        self.encode(["eVOC retrieval warmup"])
 
 
 class ChromaDenseRetriever(Retriever):
@@ -39,6 +44,10 @@ class ChromaDenseRetriever(Retriever):
     def __init__(self, collection: Any, embedder: Embedder) -> None:
         self._collection = collection
         self._embedder = embedder
+
+    def warmup(self) -> None:
+        """Warm only the query embedder; do not create a synthetic Chroma query."""
+        self._embedder.encode(["eVOC retrieval warmup"])
 
     def search(self, request: SearchRequest) -> SearchResponse:
         started = perf_counter()

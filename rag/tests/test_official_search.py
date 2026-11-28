@@ -12,7 +12,11 @@ from rag.app.retrieval.official import (
 
 
 class FakeEmbedder:
+    def __init__(self):
+        self.calls = []
+
     def encode(self, texts):
+        self.calls.append(list(texts))
         return [[0.1, 0.2] for _ in texts]
 
 
@@ -96,6 +100,19 @@ class OfficialSearchTests(unittest.TestCase):
             embedder=FakeEmbedder(),
         )
         self.assertEqual(tuple(service.search(_request()).hits), ())
+
+    def test_warmup_loads_the_embedder_without_querying_chroma(self) -> None:
+        collection = FakeCollection()
+        embedder = FakeEmbedder()
+        service = OfficialKnowledgeSearchService.connect(
+            client_factory=lambda **kwargs: FakeClient(collection),
+            embedder=embedder,
+        )
+
+        service.warmup()
+
+        self.assertEqual(embedder.calls, [["eVOC retrieval warmup"]])
+        self.assertFalse(hasattr(collection, "query_kwargs"))
 
     def test_connection_failure_is_distinct_from_missing_collection(self) -> None:
         def disconnected(**kwargs):
