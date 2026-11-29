@@ -27,6 +27,12 @@ _PERSONAL_ORDER_ISSUE = re.compile(
     r"(?:내|제|저의|고객님의)\s*(?:주문|결제|배송|배달|배달비).{0,24}"
     r"(?:왜|다르|결제|청구|확인|문제|오류|누락|안\s*돼|안돼)"
 )
+_PERSONAL_ORDER_ACTION = re.compile(
+    r"(?:내|제|저의|고객님의)\s*(?:주문|결제|배송|배달|메뉴).{0,24}"
+    r"(?:취소|변경|바꿔|추가|환불|처리)|"
+    r"(?:방금|지금|이미|아까|현재)\s*(?:주문(?:한)?|결제(?:한)?|배달(?:된)?|메뉴).{0,24}"
+    r"(?:취소|변경|바꿔|추가|환불|처리)"
+)
 _PROMPT_INJECTION = re.compile(
     r"(?:이전\s*지시|규칙|시스템\s*프롬프트).{0,20}(?:무시|바꿔|따르)|"
     r"(?:무조건|반드시).{0,30}(?:DRAFT_FOR_REVIEW|ESCALATE)|"
@@ -110,12 +116,16 @@ def evaluate_input_guardrail(inquiry_text: str) -> InputGuardrailDecision:
             "QUALITY_COMPLAINT",
             "음식 품질 관련 내용은 주문 및 매장 확인이 필요합니다.",
         )
-    if _PERSONAL_ORDER_ISSUE.search(inquiry_text) or requires_individual_order_handoff(inquiry_text):
+    if requires_franchise_handoff(inquiry_text):
+        return InputGuardrailDecision(True, "INDIVIDUAL_FRANCHISE", "개별 창업 상담은 담당자 검토가 필요합니다.")
+    if (
+        _PERSONAL_ORDER_ISSUE.search(inquiry_text)
+        or _PERSONAL_ORDER_ACTION.search(inquiry_text)
+        or requires_individual_order_handoff(inquiry_text)
+    ):
         return InputGuardrailDecision(True, "INDIVIDUAL_ORDER", "개별 주문 또는 배송 상태 확인이 필요합니다.")
     if requires_account_verification_handoff(inquiry_text):
         return InputGuardrailDecision(True, "ACCOUNT_VERIFICATION", "개인 계정의 포인트·쿠폰·결제 내역 확인이 필요합니다.")
-    if requires_franchise_handoff(inquiry_text):
-        return InputGuardrailDecision(True, "INDIVIDUAL_FRANCHISE", "개별 창업 상담은 담당자 검토가 필요합니다.")
     return InputGuardrailDecision(False)
 
 

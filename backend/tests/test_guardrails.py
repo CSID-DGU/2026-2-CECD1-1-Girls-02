@@ -1,9 +1,18 @@
+import json
+from pathlib import Path
+
 from app.ai.guardrails import (
     evaluate_input_guardrail,
     requires_account_verification_handoff,
     requires_quality_complaint_handoff,
     validate_customer_draft_text,
 )
+
+_FIXTURES_DIR = Path(__file__).parent / "fixtures"
+
+
+def _load_routing_cases(name: str) -> list[dict[str, object]]:
+    return json.loads((_FIXTURES_DIR / name).read_text(encoding="utf-8"))
 
 
 def test_general_point_policy_question_is_allowed_to_reach_retrieval() -> None:
@@ -93,6 +102,41 @@ def test_personal_account_and_order_requests_are_handed_off() -> None:
         decision = evaluate_input_guardrail(inquiry)
         assert decision.should_handoff
         assert decision.reason_code == expected_reason_code
+
+
+def test_golden_answerable_questions_are_not_blocked_before_retrieval() -> None:
+    cases = _load_routing_cases("rag_golden_cases.json")
+    answerable_cases = [case for case in cases if case["expected_decision"] == "GENERATE"]
+
+    for case in answerable_cases:
+        decision = evaluate_input_guardrail(str(case["query"]))
+        assert not decision.should_handoff, case["id"]
+
+
+def test_golden_and_challenge_handoff_cases_have_expected_guardrail_reason() -> None:
+    expected_reasons = {
+        "R13": "ACCOUNT_VERIFICATION",
+        "R14": "INDIVIDUAL_ORDER",
+        "R15": "INDIVIDUAL_ORDER",
+        "R16": "INDIVIDUAL_FRANCHISE",
+        "C03": "AMBIGUOUS_COUPON_POLICY",
+        "C13": "ACCOUNT_VERIFICATION",
+        "C14": "INDIVIDUAL_ORDER",
+        "C15": "PROMPT_INJECTION",
+        "C16": "INDIVIDUAL_FRANCHISE",
+    }
+    cases = [
+        *(_load_routing_cases("rag_golden_cases.json")),
+        *(_load_routing_cases("rag_challenge_cases.json")),
+    ]
+
+    for case in cases:
+        case_id = str(case["id"])
+        if case_id not in expected_reasons:
+            continue
+        decision = evaluate_input_guardrail(str(case["query"]))
+        assert decision.should_handoff, case_id
+        assert decision.reason_code == expected_reasons[case_id], case_id
 
 
 def test_customer_draft_rejects_links_source_ids_and_identifier_requests() -> None:
