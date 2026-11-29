@@ -28,7 +28,14 @@ class OllamaClient:
         self.timeout_seconds = timeout_seconds
 
     def generate_json(self, prompt: str) -> OllamaGeneration:
-        payload: dict[str, Any] = {"model": self.model, "prompt": prompt, "stream": False, "format": "json", "options": {"temperature": 0}}
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "prompt": prompt,
+            "stream": False,
+            "format": "json",
+            "think": False,
+            "options": {"temperature": 0},
+        }
         started = time.perf_counter()
         try:
             response = httpx.post(f"{self.base_url}/api/generate", json=payload, timeout=self.timeout_seconds)

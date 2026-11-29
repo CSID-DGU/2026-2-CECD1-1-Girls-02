@@ -7,7 +7,11 @@ from app.ai.guardrails import (
 
 
 def test_general_point_policy_question_is_allowed_to_reach_retrieval() -> None:
-    for inquiry in ("포인트 적립 기준이 무엇인가요?", "포인트 소멸 안내를 알려주세요."):
+    for inquiry in (
+        "포인트 적립 기준이 무엇인가요?",
+        "포인트 소멸 안내를 알려주세요.",
+        "포인트는 언제 소멸되나요?",
+    ):
         decision = evaluate_input_guardrail(inquiry)
         assert not decision.should_handoff
         assert not requires_account_verification_handoff(inquiry)
@@ -34,7 +38,13 @@ def test_ambiguous_coupon_combination_is_handed_off_before_retrieval() -> None:
 def test_food_quality_complaint_is_handed_off_before_retrieval() -> None:
     for inquiry in (
         "맛대가리가 너무 없어요.",
-        "피자가 식고 눅눅한데요.",
+        "피자가 너무 달아요.",
+        "국물이 짜서 못 먹겠어요.",
+        "커피가 써요.",
+        "음식에서 쓴맛이 나요.",
+        "음식이 식어서 왔어요.",
+        "치킨이 탔어요.",
+        "튀김이 눅눅해요.",
         "음식에서 이상한 냄새가 나요.",
     ):
         decision = evaluate_input_guardrail(inquiry)
@@ -46,6 +56,43 @@ def test_food_quality_complaint_is_handed_off_before_retrieval() -> None:
 def test_general_product_policy_is_not_treated_as_quality_complaint() -> None:
     decision = evaluate_input_guardrail("핫소스 제공 기준을 알려주세요.")
     assert not decision.should_handoff
+
+
+def test_general_delivery_and_coupon_policy_questions_reach_retrieval() -> None:
+    for inquiry in (
+        "배달은 얼마나 걸리나요?",
+        "배달비는 어떤 기준으로 정해지나요?",
+        "이번 달 쿠폰은 언제 나와요?",
+        "달콤한 신메뉴가 있나요?",
+        "진짜 쿠폰 중복이 안 되나요?",
+        "공짜 음료 이벤트가 있나요?",
+        "짜장면 메뉴가 있나요?",
+    ):
+        decision = evaluate_input_guardrail(inquiry)
+        assert not decision.should_handoff
+
+
+def test_delivery_and_coupon_use_are_not_mistaken_for_taste_complaints() -> None:
+    # "달" in "배달" and "쓰다" in "쿠폰을 쓰다" must not trigger the
+    # food-quality pattern.  They may still be routed by their own guardrails.
+    for inquiry in (
+        "쿠폰을 쓰다가 주문을 취소했어요.",
+        "배달비는 어떤 기준으로 정해지나요?",
+        "짜장면 메뉴가 있나요?",
+    ):
+        assert not requires_quality_complaint_handoff(inquiry)
+
+
+def test_personal_account_and_order_requests_are_handed_off() -> None:
+    cases = {
+        "제 포인트가 왜 소멸됐나요?": "ACCOUNT_VERIFICATION",
+        "내 주문 상태를 확인해 주세요.": "INDIVIDUAL_ORDER",
+        "제 배달비가 왜 다르게 결제됐나요?": "INDIVIDUAL_ORDER",
+    }
+    for inquiry, expected_reason_code in cases.items():
+        decision = evaluate_input_guardrail(inquiry)
+        assert decision.should_handoff
+        assert decision.reason_code == expected_reason_code
 
 
 def test_customer_draft_rejects_links_source_ids_and_identifier_requests() -> None:

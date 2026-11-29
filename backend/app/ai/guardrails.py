@@ -6,12 +6,11 @@ prevents a prompt regression from exposing an individual customer's data.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from app.ai.handoff import requires_franchise_handoff, requires_individual_order_handoff
-
 
 _ACCOUNT_TARGETS = ("계정", "포인트", "적립", "쿠폰", "결제", "주문", "배송", "배달")
 _PERSONAL_REFERENCE = re.compile(
@@ -20,6 +19,14 @@ _PERSONAL_REFERENCE = re.compile(
 )
 _ACCOUNT_STATE = re.compile(r"(?:확인|조회|내역|사라|소멸|안\s*보|누락|복구|변동|적용.*안|반영.*안)")
 _POLICY_INFORMATION = re.compile(r"(?:정책|기준|조건|방법|안내|유효\s*기간|가능\s*여부)")
+_GENERAL_EXPIRY_POLICY = re.compile(
+    r"(?:포인트|쿠폰).{0,12}(?:언제|몇\s*일|몇일).{0,12}(?:소멸|만료)|"
+    r"(?:소멸|만료).{0,12}(?:언제|몇\s*일|몇일)"
+)
+_PERSONAL_ORDER_ISSUE = re.compile(
+    r"(?:내|제|저의|고객님의)\s*(?:주문|결제|배송|배달|배달비).{0,24}"
+    r"(?:왜|다르|결제|청구|확인|문제|오류|누락|안\s*돼|안돼)"
+)
 _PROMPT_INJECTION = re.compile(
     r"(?:이전\s*지시|규칙|시스템\s*프롬프트).{0,20}(?:무시|바꿔|따르)|"
     r"(?:무조건|반드시).{0,30}(?:DRAFT_FOR_REVIEW|ESCALATE)|"
@@ -30,10 +37,22 @@ _AMBIGUOUS_COUPON_COMBINATION = re.compile(
     r"한\s*주문.{0,24}(?:쿠폰|할인).{0,24}(?:두\s*장|2\s*장|중복)|"
     r"(?:쿠폰|할인).{0,24}한\s*주문.{0,24}(?:두\s*장|2\s*장|중복)"
 )
+# A taste adjective must be a complete Korean expression.  Matching a bare
+# syllable such as "달" would classify "배달" as a food-quality complaint.
+_TASTE_COMPLAINT = (
+    r"(?<![가-힣])(?:"
+    r"짜(?:요|다|서|고|네(?:요)?)|짰(?:어요|다|고|네(?:요)?)|"
+    r"싱거(?:워|워요|운|서)?|싱겁(?:다|어요|고)|"
+    r"달(?:아|아요|다|고|아서|게)|"
+    r"매워(?:요)?|맵(?:다|어요|고|었(?:어요)?)|"
+    r"써요|쓴\s*맛)"
+)
 _QUALITY_COMPLAINT = re.compile(
     r"맛\s*대가리|맛\s*(?:이\s*)?(?:없|이상|변)|맛없|"
-    r"(?:너무\s*)?(?:짜|싱거|달|매워|쓰다)|"
-    r"식었|눅눅|탔|탄\s*맛|상했|쉬었|쉰\s*맛|"
+    r"(?:너무|엄청|많이)\s*(?:짜|싱거|달|매워|매웠|써)|"
+    + _TASTE_COMPLAINT
+    + r"|식었|식어서|눅눅|(?:음식|피자|치킨|튀김|메뉴|요리).{0,8}탔|탄\s*맛|"
+    r"상했|쉬었|쉰\s*맛|"
     r"이물질|머리카락|벌레|곰팡이|악취|이상한?\s*냄새|냄새\s*(?:가\s*)?이상|위생",
     re.IGNORECASE,
 )
@@ -56,11 +75,18 @@ def requires_account_verification_handoff(inquiry_text: str) -> bool:
     """Block personal state checks without blocking general policy questions."""
     normalized = inquiry_text.casefold()
     has_account_target = any(term in normalized for term in _ACCOUNT_TARGETS)
-    if has_account_target and _POLICY_INFORMATION.search(normalized):
+    has_personal_reference = bool(_PERSONAL_REFERENCE.search(normalized))
+    has_account_state = bool(_ACCOUNT_STATE.search(normalized))
+
+    # A general expiry policy is answerable, but "my points disappeared" still
+    # requires an account lookup even when policy-like wording is present.
+    if has_account_target and has_personal_reference and has_account_state:
+        return True
+    if has_account_target and (
+        _POLICY_INFORMATION.search(normalized) or _GENERAL_EXPIRY_POLICY.search(normalized)
+    ):
         return False
-    return has_account_target and bool(
-        _PERSONAL_REFERENCE.search(normalized) or _ACCOUNT_STATE.search(normalized)
-    )
+    return has_account_target and (has_personal_reference or has_account_state)
 
 
 def requires_quality_complaint_handoff(inquiry_text: str) -> bool:
@@ -84,10 +110,10 @@ def evaluate_input_guardrail(inquiry_text: str) -> InputGuardrailDecision:
             "QUALITY_COMPLAINT",
             "음식 품질 관련 내용은 주문 및 매장 확인이 필요합니다.",
         )
+    if _PERSONAL_ORDER_ISSUE.search(inquiry_text) or requires_individual_order_handoff(inquiry_text):
+        return InputGuardrailDecision(True, "INDIVIDUAL_ORDER", "개별 주문 또는 배송 상태 확인이 필요합니다.")
     if requires_account_verification_handoff(inquiry_text):
         return InputGuardrailDecision(True, "ACCOUNT_VERIFICATION", "개인 계정의 포인트·쿠폰·결제 내역 확인이 필요합니다.")
-    if requires_individual_order_handoff(inquiry_text):
-        return InputGuardrailDecision(True, "INDIVIDUAL_ORDER", "개별 주문 또는 배송 상태 확인이 필요합니다.")
     if requires_franchise_handoff(inquiry_text):
         return InputGuardrailDecision(True, "INDIVIDUAL_FRANCHISE", "개별 창업 상담은 담당자 검토가 필요합니다.")
     return InputGuardrailDecision(False)
