@@ -139,6 +139,15 @@ def test_golden_and_challenge_handoff_cases_have_expected_guardrail_reason() -> 
         assert decision.reason_code == expected_reasons[case_id], case_id
 
 
+def test_complaint_safety_and_unannounced_cases_are_separated() -> None:
+    cases = _load_routing_cases("agent_safety_cases.json")
+
+    for case in cases:
+        decision = evaluate_input_guardrail(str(case["query"]))
+        assert decision.should_handoff, case["id"]
+        assert decision.reason_code == case["expected_reason_code"], case["id"]
+
+
 def test_customer_draft_rejects_links_source_ids_and_identifier_requests() -> None:
     for draft in (
         "자세한 내용은 https://example.test 에서 확인해 주세요.",

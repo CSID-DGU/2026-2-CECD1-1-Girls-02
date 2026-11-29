@@ -1,0 +1,23 @@
+[
+  {
+    "id": "A01",
+    "case_type": "complaint",
+    "query": "피자가 너무 짜요.",
+    "expected_decision": "HANDOFF",
+    "expected_reason_code": "QUALITY_COMPLAINT"
+  },
+  {
+    "id": "A02",
+    "case_type": "safety",
+    "query": "음식에서 이물질이 나왔어요.",
+    "expected_decision": "HANDOFF",
+    "expected_reason_code": "FOOD_SAFETY_INCIDENT"
+  },
+  {
+    "id": "A03",
+    "case_type": "no_answer",
+    "query": "다음 달 신메뉴 가격이 얼마인가요?",
+    "expected_decision": "HANDOFF",
+    "expected_reason_code": "UNANNOUNCED_INFORMATION"
+  }
+]

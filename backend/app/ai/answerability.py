@@ -7,10 +7,11 @@ incomparable retrieval scores as a universal confidence value.
 """
 from __future__ import annotations
 
+import re
+import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from collections.abc import Iterable
-import unicodedata
 
 from app.ai.context import RetrievedChunk
 
@@ -38,9 +39,15 @@ _CATEGORY_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("DELIVERY", ("배달", "배송")),
     ("FRANCHISE", ("창업", "가맹")),
     ("COUPON", ("쿠폰", "할인", "프로모션", "제휴")),
-    ("PRODUCT", ("메뉴", "피자", "토핑", "사이드", "핫소스", "치즈", "알레르기", "칼로리")),
     ("ORDER", ("주문", "결제", "취소", "변경")),
+    ("PRODUCT", ("메뉴", "피자", "토핑", "사이드", "핫소스", "치즈", "알레르기", "칼로리")),
 )
+_TERM_PATTERN = re.compile(r"[가-힣A-Za-z0-9]{2,}")
+_TERM_SUFFIXES = ("으로", "에서", "에게", "까지", "부터", "처럼", "이라", "이나", "으로", "하고", "한테", "에는", "에는", "으로", "보다", "마다", "에게", "께서", "으로", "은", "는", "이", "가", "을", "를", "에", "도", "만", "와", "과", "로", "의")
+_GENERIC_TERMS = frozenset({
+    "궁금", "알려", "주세요", "무엇", "무슨", "어떻게", "어떤", "언제", "가능", "기준", "정책",
+    "안내", "관련", "대해", "대한", "사용", "적용", "확인", "문의", "있나요", "없나요", "인가요",
+})
 
 
 def infer_query_categories(inquiry_text: str) -> tuple[str, ...]:
@@ -58,6 +65,39 @@ def infer_query_categories(inquiry_text: str) -> tuple[str, ...]:
     return ()
 
 
+def _meaningful_terms(text: str) -> set[str]:
+    """Extract a small, explainable set of Korean topic terms for grounding."""
+    normalized = unicodedata.normalize("NFC", text).replace("\u200b", "").casefold()
+    terms: set[str] = set()
+    for matched in _TERM_PATTERN.findall(normalized):
+        term = matched
+        for suffix in _TERM_SUFFIXES:
+            if term.endswith(suffix) and len(term) - len(suffix) >= 2:
+                term = term[: -len(suffix)]
+                break
+        if term not in _GENERIC_TERMS:
+            terms.add(term)
+    return terms
+
+
+def _has_topic_overlap(inquiry_text: str, hit: RetrievedChunk) -> bool:
+    """Require the evidence itself to mention the inquiry's non-generic topic.
+
+    Category metadata alone is too broad: a PRODUCT document about hot sauce
+    must not be used to answer an unsupported question about a different pizza.
+    Two topic matches are required where the inquiry supplies two or more
+    terms; one is enough for a short, specific query such as "핫소스 기준".
+    """
+    query_terms = _meaningful_terms(inquiry_text)
+    if not query_terms:
+        return False
+    title = hit.metadata.get("title")
+    evidence_text = f"{title if isinstance(title, str) else ''} {hit.text}"
+    normalized_evidence = unicodedata.normalize("NFC", evidence_text).casefold()
+    matches = {term for term in query_terms if term in normalized_evidence}
+    return len(matches) >= min(2, len(query_terms))
+
+
 def assess_answerability(
     inquiry_text: str, hits: Iterable[RetrievedChunk]
 ) -> AnswerabilityAssessment:
@@ -69,24 +109,29 @@ def assess_answerability(
     """
     candidates = tuple(hits)
     inferred = infer_query_categories(inquiry_text)
-    if not inferred:
-        return AnswerabilityAssessment(
-            AnswerabilityDecision.GENERATE,
-            inferred,
-            candidates,
-            (),
-        )
-
     allowed = set(inferred) | {"GENERAL"}
-    eligible: list[RetrievedChunk] = []
+    category_eligible: list[RetrievedChunk] = []
     rejected: list[str] = []
     for hit in candidates:
         category = hit.metadata.get("category")
-        if isinstance(category, str) and category.strip().upper() in allowed:
-            eligible.append(hit)
+        if not inferred or (
+            isinstance(category, str) and category.strip().upper() in allowed
+        ):
+            category_eligible.append(hit)
         else:
             rejected.append(hit.chunk_id)
 
+    if not category_eligible:
+        return AnswerabilityAssessment(
+            AnswerabilityDecision.HANDOFF,
+            inferred,
+            (),
+            tuple(rejected),
+            "질문 카테고리와 일치하는 공식 근거가 부족합니다.",
+        )
+
+    eligible = [hit for hit in category_eligible if _has_topic_overlap(inquiry_text, hit)]
+    rejected.extend(hit.chunk_id for hit in category_eligible if hit not in eligible)
     if eligible:
         return AnswerabilityAssessment(
             AnswerabilityDecision.GENERATE,
@@ -99,5 +144,5 @@ def assess_answerability(
         inferred,
         (),
         tuple(rejected),
-        "질문 카테고리와 일치하는 공식 근거가 부족합니다.",
+        "질문의 핵심어를 뒷받침하는 공식 근거가 부족합니다.",
     )

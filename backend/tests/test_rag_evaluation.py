@@ -16,7 +16,7 @@ class FakeSearch:
 def _hit(source_id: str, category: str) -> RetrievedChunk:
     return RetrievedChunk(
         source_id,
-        "공식 안내",
+        "멤버십 혜택과 등급별 공식 안내",
         0.9,
         {
             "source_id": source_id,

@@ -23,6 +23,14 @@ _GENERAL_EXPIRY_POLICY = re.compile(
     r"(?:포인트|쿠폰).{0,12}(?:언제|몇\s*일|몇일).{0,12}(?:소멸|만료)|"
     r"(?:소멸|만료).{0,12}(?:언제|몇\s*일|몇일)"
 )
+_FOOD_SAFETY_INCIDENT = re.compile(
+    r"이물질|머리카락|벌레|곰팡이|악취|"
+    r"(?:알레르기|두드러기|복통|구토).{0,20}(?:증상|반응|아프|응급|병원)"
+)
+_UNANNOUNCED_INFORMATION = re.compile(
+    r"(?:다음\s*달|다음\s*주|다음주|앞으로|예정).{0,24}(?:신메뉴|이벤트|프로모션|가격|출시)|"
+    r"(?:신메뉴|이벤트|프로모션).{0,24}(?:언제|예정|출시|다음)"
+)
 _PERSONAL_ORDER_ISSUE = re.compile(
     r"(?:내|제|저의|고객님의)\s*(?:주문|결제|배송|배달|배달비).{0,24}"
     r"(?:왜|다르|결제|청구|확인|문제|오류|누락|안\s*돼|안돼)"
@@ -110,11 +118,23 @@ def evaluate_input_guardrail(inquiry_text: str) -> InputGuardrailDecision:
             "AMBIGUOUS_COUPON_POLICY",
             "쿠폰 종류와 적용 상품에 따라 기준이 달라 담당자 확인이 필요합니다.",
         )
+    if _FOOD_SAFETY_INCIDENT.search(inquiry_text):
+        return InputGuardrailDecision(
+            True,
+            "FOOD_SAFETY_INCIDENT",
+            "식품 안전 관련 내용은 주문 및 매장 확인이 필요합니다.",
+        )
     if requires_quality_complaint_handoff(inquiry_text):
         return InputGuardrailDecision(
             True,
             "QUALITY_COMPLAINT",
             "음식 품질 관련 내용은 주문 및 매장 확인이 필요합니다.",
+        )
+    if _UNANNOUNCED_INFORMATION.search(inquiry_text):
+        return InputGuardrailDecision(
+            True,
+            "UNANNOUNCED_INFORMATION",
+            "공지되지 않은 향후 정보는 담당자 확인이 필요합니다.",
         )
     if requires_franchise_handoff(inquiry_text):
         return InputGuardrailDecision(True, "INDIVIDUAL_FRANCHISE", "개별 창업 상담은 담당자 검토가 필요합니다.")
