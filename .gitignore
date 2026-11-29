@@ -28,6 +28,9 @@ data/private/
 data/*.json
 data/*.jsonl
 data/rag-build/
+# FAQ-derived GT candidates, reviewed answer keys and policy decisions (README.md stays tracked).
+data/evaluation/*
+!data/evaluation/README.md
 backend/data/raw/
 backend/data/private/
 # Private Markdown review queues generated from official source documents.
