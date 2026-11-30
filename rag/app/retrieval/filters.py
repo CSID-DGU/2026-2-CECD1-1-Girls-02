@@ -12,6 +12,13 @@ def chroma_where(filters: SearchFilter) -> dict[str, Any]:
         clauses.append({"is_active": True})
     if filters.scope is KnowledgeScope.OFFICIAL:
         clauses.extend(({"review_status": "APPROVED"}, {"allowed_use": "DRAFT_ONLY"}))
+    if filters.scope is KnowledgeScope.VOC:
+        # Historical cases are agent references only; never policy evidence.
+        clauses.extend((
+            {"review_status": "APPROVED"},
+            {"allowed_use": "AGENT_REFERENCE_ONLY"},
+            {"authority_level": "HISTORICAL_CASE"},
+        ))
     if filters.document_types:
         clauses.append({"document_type": {"$in": list(filters.document_types)}})
     if filters.locales:

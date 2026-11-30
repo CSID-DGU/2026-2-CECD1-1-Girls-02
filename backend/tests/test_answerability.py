@@ -71,3 +71,52 @@ def test_unknown_category_also_requires_topic_overlap() -> None:
 
     assert unrelated.decision is AnswerabilityDecision.HANDOFF
     assert matching.decision is AnswerabilityDecision.GENERATE
+
+
+# A2 regression: questions the previous exact-match rule rejected although the
+# matching official answer was retrieved (augmented dev GT).  Evidence texts are
+# synthetic paraphrases with the same structure as the official chunks.
+A2_IMPROVED_CASES = [
+    ("배달비 빼고 18000원 넘으면 배달 되는 거죠?", "DELIVERY", "FAQ: 배달 주문 최소 금액",
+     "배달 주문은 최소 주문금액 18,000원 이상이면 가능하며 기준은 매장마다 다를 수 있습니다."),
+    ("전화주문,포장주문에도멤버십쿠폰사용이가능한가요", "MEMBERSHIP", "FAQ: 전화 주문과 포장 주문의 멤버십 쿠폰",
+     "멤버십 쿠폰은 자사 온라인 회원 주문에만 사용할 수 있습니다."),
+    ("배달주문시,배달료가추가되나요", "DELIVERY", "FAQ: 배달 주문 시, 배달료가 추가되나요?",
+     "배달료는 매장과 배달 거리에 따라 다르게 책정될 수 있습니다."),
+    ("주문하면 확인 전화 와요?", "ORDER", "FAQ: 온라인 주문 후 확인 전화",
+     "온라인 주문을 완료하면 전화 대신 알림톡으로 주문 확인을 안내합니다."),
+    ("주문 들어갔는지 전화로는 안 알려줘요?", "ORDER", "FAQ: 온라인 주문 후 확인 전화",
+     "온라인 주문을 완료하면 전화 대신 알림톡으로 주문 확인을 알려드립니다."),
+    ("피클추가하면얼마에요", "ORDER", "FAQ: 피클 제공 기준",
+     "피클은 기본 제공되며 추가 피클은 매장에서 별도 금액으로 판매합니다."),
+    ("18000원 안 넘으면 앱으로 못 시켜요?", "ORDER", "FAQ: 온라인 포장 주문",
+     "온라인 주문은 최소 주문금액 18,000원 이상이면 가능하며, 미만이면 매장에 전화로 시켜 주세요."),
+    ("창업 문의하면 어떤 순서로 진행돼요?", "FRANCHISE", "창업 안내 - 문의 절차",
+     "창업 문의는 접수, 상담, 상권 검토, 계약, 교육, 오픈의 절차로 진행할 수 있습니다."),
+]
+
+
+def _titled_hit(category: str, title: str, text: str) -> RetrievedChunk:
+    return RetrievedChunk("evidence", text, 0.6, {"category": category, "title": title})
+
+
+def test_a2_accepts_spacing_free_and_inflected_questions_with_matching_evidence():
+    for question, category, title, text in A2_IMPROVED_CASES:
+        result = assess_answerability(question, [_titled_hit(category, title, text)])
+        assert result.decision is AnswerabilityDecision.GENERATE, question
+
+
+def test_a2_still_rejects_evidence_on_a_different_topic():
+    for question, category, _, _ in A2_IMPROVED_CASES:
+        unrelated = _titled_hit(category, "FAQ: 매장 영업시간", "매장별 영업시간은 매장 찾기에서 확인할 수 있습니다.")
+        result = assess_answerability(question, [unrelated])
+        assert result.decision is AnswerabilityDecision.HANDOFF, question
+
+
+def test_a2_stemming_keeps_at_least_two_characters():
+    from app.ai.answerability import _stem_term
+
+    assert _stem_term("배달료가") == "배달료"
+    assert _stem_term("추가되나요") == "추가"
+    assert _stem_term("문의하면") == "문의"
+    assert _stem_term("배달") == "배달"

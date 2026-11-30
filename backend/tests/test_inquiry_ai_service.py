@@ -113,6 +113,51 @@ class InquiryAiServiceTests(unittest.TestCase):
         self.assertEqual(len(by_id["faq:1"].excerpt), 200)
         self.assertIsNone(by_id["case:1"].title)  # VOC 참고 근거는 상세 없음
 
+    def test_marks_request_as_agent_draft_and_stores_scores_without_voc_text(self) -> None:
+        class TracedGraph(FakeGraph):
+            def invoke(self, input):
+                self.calls.append(input)
+                return {
+                    "result": self.result,
+                    "retrieval_trace": {
+                        "official": {"hits": [{"chunk_id": "c1", "document_id": "faq:1", "score": 0.51}]},
+                        "voc_fallback": {"hits": [{"chunk_id": "v1", "document_id": "case:1", "score": 0.66}]},
+                    },
+                }
+
+        graph = TracedGraph(_result(DraftAction.DRAFT_FOR_REVIEW))
+        InquiryAiService(self.session, graph).generate_draft(InquiryAiCommand(self.inquiry_id))
+
+        log = self.session.scalar(select(AiGenerationLog))
+        self.assertEqual(graph.calls[0]["request_purpose"], "INQUIRY_DRAFT")
+        self.assertEqual(
+            [(item.source_id, item.kind, item.score, item.excerpt) for item in log.sources],
+            [
+                ("faq:1", EvidenceKind.OFFICIAL, 0.51, None),
+                ("faq:2", EvidenceKind.OFFICIAL, None, None),
+                ("case:1", EvidenceKind.VOC_REFERENCE, 0.66, None),
+            ],
+        )
+
+    def test_keeps_official_details_and_scores_together_without_voc_text(self) -> None:
+        class ContextAndTraceGraph(FakeGraphWithContext):
+            def invoke(self, input):
+                state = super().invoke(input)
+                state["retrieval_trace"] = {
+                    "official": {"hits": [{"chunk_id": "faq:2#0", "document_id": "faq:2", "score": 0.62}]},
+                    "voc_fallback": {"hits": [{"chunk_id": "case:1#0", "document_id": "case:1", "score": 0.66}]},
+                }
+                return state
+
+        InquiryAiService(self.session, ContextAndTraceGraph(_result(DraftAction.DRAFT_FOR_REVIEW))).generate_draft(
+            InquiryAiCommand(self.inquiry_id)
+        )
+
+        by_id = {item.source_id: item for item in self.session.scalar(select(AiGenerationLog)).sources}
+        self.assertEqual((by_id["faq:2"].title, by_id["faq:2"].score), ("멤버십 혜택", 0.62))
+        self.assertEqual(by_id["faq:2"].excerpt, "등급별 할인 혜택이 있습니다.")
+        self.assertEqual((by_id["case:1"].title, by_id["case:1"].excerpt, by_id["case:1"].score), (None, None, 0.66))
+
     def test_saves_escalation_reason_and_status(self) -> None:
         result = InquiryAiService(self.session, FakeGraph(_result(DraftAction.ESCALATE))).generate_draft(
             InquiryAiCommand(self.inquiry_id)

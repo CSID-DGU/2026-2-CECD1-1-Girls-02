@@ -9,6 +9,7 @@ from rag.app.retrieval.contracts import (
     SearchHit,
     SearchRequest,
 )
+from rag.app.retrieval.dense import Embedder
 from rag.app.retrieval.official import (
     OfficialKnowledgeSearchService,
     OfficialSearchError,
@@ -30,10 +31,10 @@ class OfficialRetrievalAdapter:
 
     @classmethod
     def connect(
-        cls, settings: OfficialSearchSettings | None = None
+        cls, settings: OfficialSearchSettings | None = None, *, embedder: Embedder | None = None
     ) -> OfficialRetrievalAdapter:
         try:
-            return cls(OfficialKnowledgeSearchService.connect(settings))
+            return cls(OfficialKnowledgeSearchService.connect(settings, embedder=embedder))
         except OfficialSearchError as error:
             raise OfficialRetrievalUnavailable("Official knowledge retrieval is unavailable") from error
 

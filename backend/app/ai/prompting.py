@@ -32,3 +32,36 @@ Rules:
 
 INPUT CONTEXT:
 """ + json.dumps(context, ensure_ascii=False, separators=(",", ":"))
+
+
+VOC_REFERENCE_PROMPT_VERSION = "agent-voc-reference-v1"
+
+
+def build_voc_reference_prompt(request: DraftRequest) -> str:
+    """Agent-only draft when official evidence was insufficient and VOC cases matched.
+
+    The output is a starting point for a human agent, never an auto-send.  Past
+    cases show how similar inquiries were handled; they are not current policy.
+    """
+    context = {
+        "customer_inquiry_redacted": redact_pii(request.inquiry_text),
+        "official_evidence_authoritative": _evidence_payload(request.official_evidence),
+        "voc_references_historical_cases": _evidence_payload(request.voc_references),
+    }
+    return """You prepare a Korean reply draft that a human customer-service agent will review, edit and approve. This is NOT an auto-send.
+The official knowledge base did not contain sufficient evidence for this inquiry. Similar past cases (VOC) handled by agents are provided as references.
+Return exactly one JSON object, no Markdown:
+{"action":"DRAFT_FOR_REVIEW"|"ESCALATE","draft_text":string|null,"escalation_reason":string|null,"cited_source_ids":[string]}
+Rules:
+- Official evidence, when present, always overrides past cases. If a past case conflicts with official evidence, follow the official evidence and do not repeat the conflicting part.
+- Past cases are historical examples, not current policy. Reuse only the general handling approach (where to find a menu, which channel to contact, what the agent checks next).
+- Never present a past promotion, event, price, date, refund, compensation, coupon re-issue, or account action as currently valid, and never promise one.
+- Do not state any fact that is not written in the provided official evidence or past cases; do not invent policies, prices, dates or eligibility.
+- If the past cases do not clearly answer this inquiry, or it needs account/order-specific confirmation, use ESCALATE.
+- For a draft, cite in cited_source_ids every past case (and official source) you relied on, using their source_id values only.
+- draft_text must not contain source ids, document titles in brackets, URLs, links, Markdown, or requests for personal information.
+- If action is DRAFT_FOR_REVIEW: draft_text is the reply to the customer in polite customer-service Korean (합니다/드립니다체), 2 to 4 sentences; escalation_reason must be null.
+- If action is ESCALATE: draft_text must be null and cited_source_ids must be []. escalation_reason is one short Korean internal note for the agent.
+
+INPUT CONTEXT:
+""" + json.dumps(context, ensure_ascii=False, separators=(",", ":"))
