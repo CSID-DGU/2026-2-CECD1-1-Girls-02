@@ -62,6 +62,8 @@ class InquiryAiService:
         state = self._graph.invoke(
             {
                 "inquiry_text": inquiry_text,
+                # Only an agent-reviewed inquiry draft may use the VOC fallback.
+                "request_purpose": GenerationPurpose.INQUIRY_DRAFT.value,
                 "has_individual_order_context": has_individual_order_context,
                 "is_sensitive": command.is_sensitive,
                 "is_safety_related": command.is_safety_related,
@@ -135,6 +137,8 @@ class InquiryAiService:
             if isinstance(context, ContextBuildResult)
             else {}
         )
+        # Retrieval scores for official and VOC sources; VOC case text is never copied.
+        scores = _source_scores(state)
         sources: list[AiGenerationSource] = []
         seen: set[tuple[str, EvidenceKind]] = set()
         for source_id, kind in (
@@ -152,11 +156,28 @@ class InquiryAiService:
                     document_id=source_id,
                     title=evidence.title if evidence else None,
                     excerpt=evidence.excerpt[:SOURCE_EXCERPT_LENGTH] if evidence else None,
+                    score=scores.get((source_id, kind)),
                     kind=kind,
                     cited=source_id in cited,
                 )
             )
         return sources
+
+
+def _source_scores(state: Mapping[str, object]) -> dict[tuple[str, EvidenceKind], float]:
+    """Best retrieval score per source from the agent trace (no retrieved text)."""
+    trace = state.get("retrieval_trace")
+    if not isinstance(trace, Mapping):
+        return {}
+    scores: dict[tuple[str, EvidenceKind], float] = {}
+    for section, kind in (("official", EvidenceKind.OFFICIAL), ("voc_fallback", EvidenceKind.VOC_REFERENCE)):
+        block = trace.get(section)
+        for hit in block.get("hits", []) if isinstance(block, Mapping) else []:
+            key = (str(hit.get("document_id")), kind)
+            score = hit.get("score")
+            if isinstance(score, (int, float)) and score > scores.get(key, -1.0):
+                scores[key] = float(score)
+    return scores
 
 
 def _timing(state: Mapping[str, object], key: str) -> int | None:
