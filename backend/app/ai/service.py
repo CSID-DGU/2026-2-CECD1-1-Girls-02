@@ -7,6 +7,7 @@ from typing import Protocol
 
 from sqlalchemy.orm import Session
 
+from app.ai.context import ContextBuildResult
 from app.ai.handoff import requires_individual_order_handoff
 from app.ai.models import DraftResult, EvidenceKind
 from app.ai.privacy import redact_pii
@@ -20,6 +21,8 @@ from app.db.models import (
     Inquiry,
     InquiryStatus,
 )
+
+SOURCE_EXCERPT_LENGTH = 200
 
 
 class AgentGraph(Protocol):
@@ -117,14 +120,21 @@ class InquiryAiService:
                 context_latency_ms=_timing(state, "context_latency_ms"),
                 orchestration_latency_ms=_timing(state, "orchestration_latency_ms"),
             )
-            generation.sources = self._sources_from(result)
+            generation.sources = self._sources_from(result, state)
 
             inquiry.status = InquiryStatus.PENDING_REVIEW
             self._session.add_all((draft, generation))
 
     @staticmethod
-    def _sources_from(result: DraftResult) -> list[AiGenerationSource]:
+    def _sources_from(result: DraftResult, state: Mapping[str, object]) -> list[AiGenerationSource]:
         cited = set(result.cited_source_ids)
+        # 관리자 검토 화면에 근거 제목·본문을 보여주기 위해 그래프가 실제로 쓴 근거에서 상세를 채운다.
+        context = state.get("context")
+        details = (
+            {evidence.source_id: evidence for evidence in context.official_evidence}
+            if isinstance(context, ContextBuildResult)
+            else {}
+        )
         sources: list[AiGenerationSource] = []
         seen: set[tuple[str, EvidenceKind]] = set()
         for source_id, kind in (
@@ -132,15 +142,20 @@ class InquiryAiService:
             *((source_id, EvidenceKind.VOC_REFERENCE) for source_id in result.event.voc_reference_ids),
         ):
             key = (source_id, kind)
-            if key not in seen:
-                seen.add(key)
-                sources.append(
-                    AiGenerationSource(
-                        source_id=source_id,
-                        kind=kind,
-                        cited=source_id in cited,
-                    )
+            if key in seen:
+                continue
+            seen.add(key)
+            evidence = details.get(source_id)
+            sources.append(
+                AiGenerationSource(
+                    source_id=source_id,
+                    document_id=source_id,
+                    title=evidence.title if evidence else None,
+                    excerpt=evidence.excerpt[:SOURCE_EXCERPT_LENGTH] if evidence else None,
+                    kind=kind,
+                    cited=source_id in cited,
                 )
+            )
         return sources
 
 

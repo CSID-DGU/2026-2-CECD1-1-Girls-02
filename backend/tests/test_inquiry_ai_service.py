@@ -5,7 +5,8 @@ import unittest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.ai.models import DraftAction, DraftResult, EvidenceKind, GenerationEvent, GenerationStatus
+from app.ai.context import ContextBuildResult
+from app.ai.models import DraftAction, DraftResult, Evidence, EvidenceKind, GenerationEvent, GenerationStatus
 from app.ai.service import InquiryAiCommand, InquiryAiService
 from app.core.errors import AppError, ErrorCode
 from app.db.base import Base
@@ -38,6 +39,22 @@ def _result(action: DraftAction) -> DraftResult:
             status=GenerationStatus.COMPLETED if is_draft else GenerationStatus.RULE_ESCALATED,
         ),
     )
+
+
+class FakeGraphWithContext(FakeGraph):
+    def invoke(self, input: dict[str, object]) -> dict[str, object]:
+        self.calls.append(input)
+        return {
+            "result": self.result,
+            "context": ContextBuildResult(
+                official_evidence=[
+                    Evidence("faq:1", "멤버십 등급 안내", "등급은 6개월 실적 기준입니다." * 20, EvidenceKind.OFFICIAL),
+                    Evidence("faq:2", "멤버십 혜택", "등급별 할인 혜택이 있습니다.", EvidenceKind.OFFICIAL),
+                ],
+                selected_chunk_ids=["faq:1#0", "faq:2#0"],
+                skipped_chunk_ids=[],
+            ),
+        }
 
 
 class InquiryAiServiceTests(unittest.TestCase):
@@ -83,6 +100,18 @@ class InquiryAiServiceTests(unittest.TestCase):
         ])
         self.assertIn("멤버십 문의", graph.calls[0]["inquiry_text"])
         
+
+    def test_saves_source_title_and_excerpt_from_graph_context(self) -> None:
+        graph = FakeGraphWithContext(_result(DraftAction.DRAFT_FOR_REVIEW))
+        InquiryAiService(self.session, graph).generate_draft(InquiryAiCommand(self.inquiry_id))
+
+        log = self.session.scalar(select(AiGenerationLog))
+        by_id = {item.source_id: item for item in log.sources}
+        self.assertEqual(by_id["faq:2"].document_id, "faq:2")
+        self.assertEqual(by_id["faq:2"].title, "멤버십 혜택")
+        self.assertEqual(by_id["faq:2"].excerpt, "등급별 할인 혜택이 있습니다.")
+        self.assertEqual(len(by_id["faq:1"].excerpt), 200)
+        self.assertIsNone(by_id["case:1"].title)  # VOC 참고 근거는 상세 없음
 
     def test_saves_escalation_reason_and_status(self) -> None:
         result = InquiryAiService(self.session, FakeGraph(_result(DraftAction.ESCALATE))).generate_draft(

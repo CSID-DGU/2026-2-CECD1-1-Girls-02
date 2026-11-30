@@ -266,7 +266,7 @@ def test_detail_with_ai_draft_and_cited_sources(
         "inquiryId", "title", "content",
         "customerName", "storeName", "categoryPath",
         "summary", "categorySuggestion", "status",
-        "draft", "createdAt", "updatedAt",
+        "draft", "createdAt", "updatedAt", "adminMemo",
     }
 
     assert data["draft"] == {
