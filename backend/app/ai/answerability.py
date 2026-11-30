@@ -50,6 +50,15 @@ _GENERIC_TERMS = frozenset({
 })
 
 
+_PREDICATE_ENDING = re.compile(
+    r"(?:되나요|돼요|되죠|되는|됩니까|거죠|건가요|나요|까요|가요|하나요|해요|합니까|있나요|있어요|없나요|인가요|"
+    r"줘요|주나요|내요|받아요|써도|시켜도|시키면|하면|으면|면|는데|은데|어요|아요|에요|예요|이요|요)$"
+)
+_PARTICLE = re.compile(r"(?:에서는|에서도|으로는|에서|에게|으로|에는|에도|까지|부터|처럼|보다|마다|만|은|는|이|가|을|를|에|도|와|과|로|의)$")
+_WHITESPACE = re.compile(r"\s+")
+_EVIDENCE_WORD = re.compile(r"[가-힣a-z0-9]{2,}")
+
+
 def infer_query_categories(inquiry_text: str) -> tuple[str, ...]:
     """Infer only explicit business-domain hints from a customer inquiry."""
     # Browser, mobile keyboard, and copy/paste inputs can carry decomposed
@@ -88,14 +97,39 @@ def _has_topic_overlap(inquiry_text: str, hit: RetrievedChunk) -> bool:
     Two topic matches are required where the inquiry supplies two or more
     terms; one is enough for a short, specific query such as "핫소스 기준".
     """
-    query_terms = _meaningful_terms(inquiry_text)
+    # A2 (validated on the augmented dev GT): strip Korean predicate endings and
+    # particles from each term, and match regardless of spacing.
+    query_terms = set()
+    for term in _meaningful_terms(inquiry_text):
+        term = _stem_term(term)
+        if len(term) >= 2 and term not in _GENERIC_TERMS:
+            query_terms.add(term)
     if not query_terms:
         return False
     title = hit.metadata.get("title")
     evidence_text = f"{title if isinstance(title, str) else ''} {hit.text}"
-    normalized_evidence = unicodedata.normalize("NFC", evidence_text).casefold()
-    matches = {term for term in query_terms if term in normalized_evidence}
-    return len(matches) >= min(2, len(query_terms))
+    normalized_evidence = unicodedata.normalize("NFC", evidence_text).replace("​", "").casefold()
+    squeezed_evidence = _WHITESPACE.sub("", normalized_evidence)
+    evidence_words = set(_EVIDENCE_WORD.findall(normalized_evidence))
+    matched = 0
+    for term in query_terms:
+        if term in normalized_evidence or term in squeezed_evidence:
+            matched += 1
+        elif len(term) >= 6:
+            # A question typed without spaces ("포장주문에도멤버십쿠폰...") is one long
+            # term; count up to two evidence words it contains.
+            inner = {word for word in evidence_words if word in term and word not in _GENERIC_TERMS}
+            matched += min(len(inner), 2)
+    return matched >= min(2, len(query_terms))
+
+
+def _stem_term(term: str) -> str:
+    """Remove one predicate ending, then one particle, keeping at least two characters."""
+    for pattern in (_PREDICATE_ENDING, _PARTICLE):
+        stripped = pattern.sub("", term)
+        if len(stripped) >= 2:
+            term = stripped
+    return term
 
 
 def assess_answerability(

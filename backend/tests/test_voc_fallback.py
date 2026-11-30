@@ -336,3 +336,21 @@ def test_time_bound_fact_stated_by_official_evidence_is_allowed():
     official = [Evidence("faq:1", "FAQ", "추가 금액은 4,000원입니다.", EvidenceKind.OFFICIAL)]
     assert unsupported_time_bound_facts("사이즈 업 추가 금액은 4,000 원입니다.", official) == []
     assert unsupported_time_bound_facts("L은 13인치, XL은 14인치입니다.", []) == []
+
+
+@needs_langgraph
+@pytest.mark.parametrize("purpose", [None, AGENT_DRAFT_PURPOSE], ids=["chatbot", "agent-draft"])
+def test_spacing_free_question_now_uses_official_evidence_on_both_paths(purpose):
+    """A2: an unspaced question matches its official FAQ, so neither path needs VOC."""
+    faq = RetrievedChunk("faq-138#0", "배달료는 매장과 배달 거리에 따라 다르게 책정될 수 있습니다.", 0.72, {
+        "source_id": "faq:138", "document_id": "faq:138", "title": "FAQ: 배달 주문 시, 배달료가 추가되나요?",
+        "knowledge_scope": "official", "is_active": True, "review_status": "APPROVED", "allowed_use": "DRAFT_ONLY", "category": "DELIVERY",
+    })
+    draft = '{"action":"DRAFT_FOR_REVIEW","draft_text":"배달료는 매장과 거리에 따라 달라질 수 있습니다.","escalation_reason":null,"cited_source_ids":["faq:138"]}'
+    voc = VocSearch([voc_hit()])
+    state, _ = run("배달주문시,배달료가추가되나요", official=OfficialSearch([faq]), voc=voc, ollama=Ollama(draft), purpose=purpose)
+
+    assert voc.calls == 0
+    assert state["result"].action is DraftAction.DRAFT_FOR_REVIEW
+    assert state["result"].event.prompt_version == PROMPT_VERSION
+    assert state["retrieval_trace"]["voc_fallback"]["reason"] == "official_evidence_sufficient"
