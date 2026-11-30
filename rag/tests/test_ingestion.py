@@ -12,6 +12,8 @@ from app.ingestion import (
     make_chunks,
     parse_record,
 )
+from app.retrieval.contracts import KnowledgeScope, SearchFilter
+from app.retrieval.filters import chroma_where
 
 
 class IngestionTests(unittest.TestCase):
@@ -23,10 +25,27 @@ class IngestionTests(unittest.TestCase):
         self.assertEqual(chunks[0].metadata["usage_scope"], "DRAFT_ONLY")
 
     def test_voc_is_never_policy_scope(self):
-        record = parse_record({"source_id": "case-001", "title": "Synthetic case", "text": "No personal data.", "document_version": "2026-01", "source_type": "voc", "case_status": "READY_FOR_REVIEW", "allowed_use": "AGENT_REFERENCE_ONLY"}, "voc")
+        # Fixture follows the current approval policy: only an explicitly approved,
+        # agent-only HISTORICAL_CASE record may be indexed into the VOC collection.
+        record = parse_record({"source_id": "case-001", "title": "Synthetic case", "text": "No personal data.", "document_version": "2026-01", "source_type": "voc", "case_status": "READY_FOR_REVIEW", "allowed_use": "AGENT_REFERENCE_ONLY", "review_status": "APPROVED", "raw_status": "ACTIVE", "authority_level": "HISTORICAL_CASE"}, "voc")
         chunks, _ = make_chunks(record, VOC_COLLECTION)
-        self.assertEqual(chunks[0].metadata["usage_scope"], "AGENT_REFERENCE_ONLY")
+        metadata = chunks[0].metadata
+        self.assertEqual(metadata["usage_scope"], "AGENT_REFERENCE_ONLY")
+        self.assertEqual(metadata["knowledge_scope"], "voc")
+        self.assertEqual(metadata["authority_level"], "HISTORICAL_CASE")
         _assert_indexable(chunks, VOC_COLLECTION)
+        # The same chunk is never acceptable as official policy evidence.
+        with self.assertRaises(IngestionError):
+            _assert_indexable(chunks, OFFICIAL_COLLECTION)
+        official_where = chroma_where(SearchFilter(scope=KnowledgeScope.OFFICIAL))
+        self.assertIn({"knowledge_scope": "official"}, official_where["$and"])
+        self.assertIn({"allowed_use": "DRAFT_ONLY"}, official_where["$and"])
+
+    def test_unapproved_voc_cannot_be_indexed(self):
+        record = parse_record({"source_id": "case-002", "title": "Synthetic case", "text": "No personal data.", "document_version": "2026-01", "source_type": "voc", "case_status": "READY_FOR_REVIEW", "allowed_use": "AGENT_REFERENCE_ONLY", "review_status": "PENDING_REVIEW", "raw_status": "ACTIVE"}, "voc")
+        chunks, _ = make_chunks(record, VOC_COLLECTION)
+        with self.assertRaisesRegex(IngestionError, "approved"):
+            _assert_indexable(chunks, VOC_COLLECTION)
 
     def test_voc_not_ready_for_review_cannot_be_indexed(self):
         record = parse_record({"source_id": "case-001", "title": "Synthetic case", "text": "No personal data.", "document_version": "2026-01", "source_type": "voc", "case_status": "EXCLUDED", "allowed_use": "AGENT_REFERENCE_ONLY"}, "voc")

@@ -21,6 +21,7 @@ from .claim_voc import (
     summarize_claims,
 )
 from .review import ReviewDecision, apply_review_decisions, parse_review_decisions
+from .voc_review import apply_voc_review_decisions
 
 __all__ = [
     "NormalizedRecord",
@@ -41,4 +42,5 @@ __all__ = [
     "ReviewDecision",
     "apply_review_decisions",
     "parse_review_decisions",
+    "apply_voc_review_decisions",
 ]
