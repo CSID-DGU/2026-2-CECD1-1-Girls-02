@@ -155,6 +155,21 @@ def test_follow_up_uses_same_conversation(client: TestClient, db_session: Sessio
     assert len(db_session.scalars(select(ChatMessage)).all()) == 4
 
 
+def test_follow_up_without_topic_is_sent_with_previous_question(client: TestClient, brand: Brand, use_agent) -> None:
+    agent = use_agent(ANSWERED)
+    first = _ask(client, "온라인 주문 가능 시간은 어떻게 되나요?").json()["data"]
+    _ask(client, "그럼 예약도 가능한가요?", conversation_id=first["conversationId"])
+    assert agent.calls[0]["inquiry_text"] == "온라인 주문 가능 시간은 어떻게 되나요?"
+    assert agent.calls[1]["inquiry_text"] == "이전 질문: 온라인 주문 가능 시간은 어떻게 되나요?\n후속 질문: 그럼 예약도 가능한가요?"
+
+
+def test_follow_up_with_its_own_topic_is_sent_alone(client: TestClient, brand: Brand, use_agent) -> None:
+    agent = use_agent(ANSWERED)
+    first = _ask(client, "온라인 주문 가능 시간은 어떻게 되나요?").json()["data"]
+    _ask(client, "쿠폰 중복 사용 되나요?", conversation_id=first["conversationId"])
+    assert agent.calls[1]["inquiry_text"] == "쿠폰 중복 사용 되나요?"
+
+
 def test_conversation_of_other_session_is_rejected(client: TestClient, brand: Brand, use_agent) -> None:
     use_agent(ANSWERED)
     first = _ask(client).json()["data"]
@@ -251,7 +266,7 @@ def test_real_agent_graph_state_shape(client: TestClient, brand: Brand) -> None:
     class Search:
         def search_official(self, query: str, *, top_k: int) -> list[RetrievedChunk]:
             return [RetrievedChunk("chunk_031", "할인 적용 조건은 결제 화면에서 확인할 수 있습니다.", 0.9, {
-                "source_id": "doc_12", "title": "제휴 할인 안내", "knowledge_scope": "official",
+                "source_id": "doc_12", "title": "제휴 할인 안내", "category": "COUPON", "knowledge_scope": "official",
                 "is_active": True, "review_status": "APPROVED", "allowed_use": "DRAFT_ONLY",
             })]
 

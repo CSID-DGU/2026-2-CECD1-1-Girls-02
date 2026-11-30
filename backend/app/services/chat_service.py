@@ -12,6 +12,7 @@ from typing import Any, Protocol
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.ai.answerability import infer_query_categories
 from app.ai.context import ContextBuildResult
 from app.ai.guardrails import evaluate_input_guardrail
 from app.ai.handoff_ticket import HandoffTicketPayload, build_handoff_ticket
@@ -129,6 +130,26 @@ def handoff_answer(reason: str) -> str:
     return HANDOFF_ANSWER
 
 
+def with_previous_question(db: Session, conversation: ChatConversation, message: str) -> str:
+    """'그럼 예약도 돼요?'처럼 주제가 빠진 후속 질문에 직전 질문을 붙여 검색·답변에 쓴다.
+
+    질문만으로 업무 주제(주문·쿠폰·멤버십 등)가 드러나면 그대로 둔다. LLM 호출 없이
+    결정적으로 동작하며, 이관 사유 판단과 DB 저장은 항상 원래 질문을 기준으로 한다.
+    """
+    if infer_query_categories(message):
+        return message
+    previous = db.scalars(
+        select(ChatMessage.content)
+        .where(ChatMessage.conversation_id == conversation.id, ChatMessage.role == ChatRole.USER)
+        .order_by(ChatMessage.id.desc())
+        .offset(1)  # 방금 저장한 현재 질문은 건너뜀
+        .limit(1)
+    ).first()
+    if not previous:
+        return message
+    return f"이전 질문: {previous}\n후속 질문: {message}"
+
+
 # ---------- 질문 처리 ----------
 
 def ask(
@@ -151,7 +172,9 @@ def ask(
     db.commit()
 
     # 2) AI 실행 (Chroma·Ollama가 수 초 걸릴 수 있어 DB 트랜잭션 밖에서 실행)
-    state = agent.invoke({"inquiry_text": message})
+    #    후속 질문이면 직전 질문을 함께 넘겨 문맥이 필요한 질문도 검색되게 한다.
+    inquiry_text = with_previous_question(db, conversation, message) if continuing else message
+    state = agent.invoke({"inquiry_text": inquiry_text})
     result = state.get("result")
     if not isinstance(result, DraftResult):
         raise TypeError("RAG Agent completed without a DraftResult")
