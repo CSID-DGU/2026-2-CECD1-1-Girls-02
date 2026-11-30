@@ -4,6 +4,13 @@ import { ErrorBox } from "../components/Common";
 import { addMyInquiry } from "../lib/storage";
 
 const EMPTY_FORM = { customerName: "", type: "", level1: "", level2: "", level3: "", storeName: "", title: "", content: "", privacyConsent: false };
+const TICKET_TYPE_TO_INQUIRY_TYPE = {
+  COMPLAINT: "COMPLAINT",
+  SAFETY: "COMPLAINT",
+  INDIVIDUAL_REQUEST: "QUESTION",
+  POLICY_GUIDE: "QUESTION",
+  UNKNOWN: "QUESTION",
+};
 
 function validate(form) {
   const errors = {};
@@ -15,7 +22,7 @@ function validate(form) {
   return errors;
 }
 
-export default function InquiryForm({ initialContent, onCancel, onViewHistory, onOpen }) {
+export default function InquiryForm({ initialContent, handoffTicket, chatSessionKey, onCancel, onViewHistory, onOpen }) {
   const [form, setForm] = useState(() => ({ ...EMPTY_FORM, content: initialContent ?? "" }));
   const [errors, setErrors] = useState({});
   const [reference, setReference] = useState({ inquiryTypes: [], categories: [] });
@@ -25,7 +32,13 @@ export default function InquiryForm({ initialContent, onCancel, onViewHistory, o
   const [submitError, setSubmitError] = useState(null);
   const [registered, setRegistered] = useState(null);
 
-  useEffect(() => { setForm((current) => ({ ...current, content: initialContent ?? "" })); }, [initialContent]);
+  useEffect(() => {
+    setForm((current) => ({
+      ...current,
+      content: initialContent ?? "",
+      type: handoffTicket ? TICKET_TYPE_TO_INQUIRY_TYPE[handoffTicket.inquiryType] ?? current.type : current.type,
+    }));
+  }, [initialContent, handoffTicket]);
   useEffect(() => { getInquiryCategories().then(setReference).catch(setReferenceError); }, []);
 
   // 매장 검색: 입력이 멈추면 검색한다.
@@ -73,7 +86,8 @@ export default function InquiryForm({ initialContent, onCancel, onViewHistory, o
         customerName: form.customerName.trim(),
         storeName: form.storeName.trim() || null,
         privacyConsent: form.privacyConsent,
-      });
+        handoffMessageId: handoffTicket?.handoffMessageId ?? null,
+      }, handoffTicket ? chatSessionKey : null);
       addMyInquiry({ inquiryId: created.inquiryId, receiptToken: created.receiptToken, title: form.title.trim(), createdAt: created.createdAt });
       setRegistered(created);
     } catch (caught) {
@@ -91,6 +105,11 @@ export default function InquiryForm({ initialContent, onCancel, onViewHistory, o
     <div className="customer-page-heading"><div><p className="eyebrow">1:1 INQUIRY</p><h1>고객 1:1 문의</h1><p>문의 내용을 남겨 주시면 담당자가 확인한 뒤 답변합니다.</p></div></div>
     <form className="inquiry-form panel" onSubmit={submit} noValidate>
       <ErrorBox error={referenceError} />
+      {handoffTicket && <section className="ai-hint">
+        <strong>AI 이관 안내 · {handoffTicket.priority === "HIGH" ? "우선 확인" : "담당자 확인"}</strong>
+        <p>{handoffTicket.summary}</p>
+        <small>확인 예정: {(handoffTicket.requiredFollowUp ?? []).join(" · ")}</small>
+      </section>}
       <div className="form-grid">
         <label className="form-field">작성자 이름 <span>*</span><input value={form.customerName} onChange={(event) => update("customerName", event.target.value)} maxLength={50} placeholder="이름을 입력해 주세요" aria-invalid={Boolean(errors.customerName)} />{errors.customerName && <small className="field-error">{errors.customerName}</small>}</label>
         <label className="form-field">문의 유형 <span>*</span><select value={form.type} onChange={(event) => update("type", event.target.value)} aria-invalid={Boolean(errors.type)}><option value="">선택해 주세요</option>{reference.inquiryTypes.map((type) => <option key={type.code} value={type.code}>{type.name}</option>)}</select>{errors.type && <small className="field-error">{errors.type}</small>}</label>

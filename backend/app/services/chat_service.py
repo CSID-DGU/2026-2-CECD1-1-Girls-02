@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.ai.context import ContextBuildResult
 from app.ai.guardrails import evaluate_input_guardrail
+from app.ai.handoff_ticket import HandoffTicketPayload, build_handoff_ticket
 from app.ai.models import DraftAction, DraftResult, EvidenceKind, GenerationStatus
 from app.core.errors import AppError, ErrorCode
 from app.db.models import (
@@ -59,6 +60,8 @@ class ChatReply:
     answer: str
     sources: list[ChatEvidence]  # 고객에게 보여줄 근거 (실제로 인용한 것만)
     handoff_reason: str | None
+    handoff_ticket: HandoffTicketPayload | None
+    handoff_message_id: int | None
     request_id: str
 
 
@@ -165,6 +168,7 @@ def ask(
 
     answered = result.action is DraftAction.DRAFT_FOR_REVIEW and bool(result.draft_text)
     reason = None if answered else handoff_reason_code(message, result, evidence)
+    ticket = None if answered else build_handoff_ticket(reason)
     answer = result.draft_text if answered else handoff_answer(reason)
 
     # 4) 답변 저장
@@ -174,6 +178,7 @@ def ask(
         content=answer,
         decision=ChatDecision.ANSWER if answered else ChatDecision.HANDOFF,
         handoff_reason=reason,
+        handoff_ticket=ticket.as_storage_dict() if ticket else None,
     )
     db.add(reply_message)
     db.flush()
@@ -187,6 +192,8 @@ def ask(
         answer=answer,
         sources=[e for e in evidence if e.cited] if answered else [],
         handoff_reason=reason,
+        handoff_ticket=ticket,
+        handoff_message_id=reply_message.id if ticket else None,
         request_id=request_id,
     )
 

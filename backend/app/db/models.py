@@ -176,6 +176,10 @@ class Inquiry(TimestampMixin, Base):
     summary: Mapped[str | None] = mapped_column(Text)
     category_suggestion: Mapped[list[str] | None] = mapped_column(JSON)
     admin_memo: Mapped[str | None] = mapped_column(Text)
+    # 챗봇 이관에서 생성된 문의만 원본 이관 메시지를 연결한다.
+    handoff_message_id: Mapped[int | None] = mapped_column(
+        ForeignKey("chat_messages.id"), unique=True, index=True
+    )
     answer_content: Mapped[str | None] = mapped_column(Text)
     answered_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
@@ -229,6 +233,7 @@ class ChatMessage(Base):
     content: Mapped[str] = mapped_column(Text)
     decision: Mapped[ChatDecision | None] = mapped_column(_enum(ChatDecision))
     handoff_reason: Mapped[str | None] = mapped_column(String(64))
+    handoff_ticket: Mapped[dict[str, object] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -75,6 +75,7 @@ class AdminInquiryDetail(CamelModel):
     category_path: list[str]
     summary: str | None
     category_suggestion: list[str] | None
+    admin_memo: str | None
     status: InquiryStatus
     draft: DraftData
     created_at: datetime
@@ -97,6 +98,7 @@ class AdminInquiryDetail(CamelModel):
             category_path=inquiry.category_path or [],
             summary=inquiry.summary,
             category_suggestion=inquiry.category_suggestion,
+            admin_memo=inquiry.admin_memo,
             status=inquiry.status,
             draft=DraftData(
                 answer_text=answer_text,

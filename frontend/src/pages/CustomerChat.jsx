@@ -61,7 +61,8 @@ export default function CustomerChat({ onCreateInquiry }) {
       remember(reply.conversationId);
       setMessages((current) => [...current, {
         id: `assistant-${localId}`, role: "assistant", text: reply.answer, mode: reply.mode,
-        sources: reply.sources, handoffReason: reply.handoffReason, question: text,
+        sources: reply.sources, handoffReason: reply.handoffReason,
+        handoffTicket: reply.handoffTicket, question: text,
       }]);
     } catch (caught) {
       setError(caught);
@@ -85,7 +86,7 @@ export default function CustomerChat({ onCreateInquiry }) {
             <div className="bubble">{message.text}</div>
             {message.mode === "HANDOFF" && <div className="handoff-row">
               {message.handoffReason && <small>{HANDOFF_REASONS[message.handoffReason] ?? message.handoffReason}</small>}
-              <button className="secondary" type="button" onClick={() => onCreateInquiry(message.question ?? latestQuestion)}>1:1 문의로 이어서 작성</button>
+              <button className="secondary" type="button" onClick={() => onCreateInquiry(message.question ?? latestQuestion, message.handoffTicket, sessionKey)}>1:1 문의로 이어서 작성</button>
             </div>}
           </div>
         </div>)}

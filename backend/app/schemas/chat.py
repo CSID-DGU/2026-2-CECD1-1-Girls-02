@@ -8,7 +8,6 @@ from app.db.models import AiGenerationSource, ChatMessage, ChatRole
 from app.schemas.common import CamelModel
 from app.services.chat_service import INQUIRY_URL, ChatReply, HistoryPage
 
-
 # ---------- 질문 ----------
 
 class ChatMessageRequest(CamelModel):
@@ -31,12 +30,22 @@ class AnswerSource(CamelModel):
     excerpt: str
 
 
+class HandoffTicketData(CamelModel):
+    handoff_message_id: str
+    inquiry_type: str
+    priority: str
+    reason_code: str
+    summary: str
+    required_follow_up: list[str]
+
+
 class ChatReplyData(CamelModel):
     conversation_id: str
     mode: str  # ANSWERED | HANDOFF
     answer: str
     sources: list[AnswerSource]
     handoff_reason: str | None
+    handoff_ticket: HandoffTicketData | None
     inquiry_url: str | None
     request_id: str
 
@@ -48,6 +57,20 @@ class ChatReplyData(CamelModel):
             answer=reply.answer,
             sources=[AnswerSource(document_id=s.document_id, title=s.title, excerpt=s.excerpt) for s in reply.sources],
             handoff_reason=reply.handoff_reason,
+            handoff_ticket=(
+                HandoffTicketData(
+                    handoff_message_id=format_public_id(
+                        MESSAGE, reply.handoff_message_id
+                    ),
+                    inquiry_type=reply.handoff_ticket.inquiry_type,
+                    priority=reply.handoff_ticket.priority,
+                    reason_code=reply.handoff_ticket.reason_code,
+                    summary=reply.handoff_ticket.summary,
+                    required_follow_up=list(reply.handoff_ticket.required_follow_up),
+                )
+                if reply.handoff_ticket
+                else None
+            ),
             inquiry_url=None if reply.answered else INQUIRY_URL,
             request_id=reply.request_id,
         )

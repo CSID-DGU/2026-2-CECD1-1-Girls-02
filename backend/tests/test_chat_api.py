@@ -8,7 +8,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.context import ContextBuildResult
-from app.ai.models import DraftAction, DraftResult, Evidence, EvidenceKind, GenerationEvent, GenerationStatus
+from app.ai.models import (
+    DraftAction,
+    DraftResult,
+    Evidence,
+    EvidenceKind,
+    GenerationEvent,
+    GenerationStatus,
+)
 from app.api.chat import get_chat_agent
 from app.db.models import AiGenerationLog, Brand, ChatMessage, GenerationPurpose
 from app.main import app
@@ -87,12 +94,21 @@ def test_answered_reply_matches_spec(client: TestClient, db_session: Session, br
     assert body["code"] == "CHAT_MESSAGE_SUCCESS"
     assert body["message"] == "챗봇 응답을 생성했습니다."
     data = body["data"]
-    assert set(data) == {"conversationId", "mode", "answer", "sources", "handoffReason", "inquiryUrl", "requestId"}
+    assert set(data) == {
+        "conversationId",
+        "mode",
+        "answer",
+        "sources",
+        "handoffReason",
+        "handoffTicket",
+        "inquiryUrl",
+        "requestId",
+    }
     assert data["conversationId"].startswith("conv_")
     assert data["mode"] == "ANSWERED"
     assert data["answer"] == "제휴 할인 적용 조건은 결제 단계에서 확인할 수 있습니다."
     assert data["sources"] == [{"documentId": "doc_12", "title": "제휴 할인 안내", "excerpt": "할인 적용 조건은 결제 화면에서 확인할 수 있습니다."}]
-    assert (data["handoffReason"], data["inquiryUrl"]) == (None, None)
+    assert (data["handoffReason"], data["handoffTicket"], data["inquiryUrl"]) == (None, None, None)
     assert data["requestId"].startswith("req_")
     assert agent.calls == [{"inquiry_text": "제휴 할인은 어떻게 적용하나요?"}]
 
@@ -124,6 +140,7 @@ def test_handoff_reply(client: TestClient, brand: Brand, use_agent, question: st
     assert data["mode"] == "HANDOFF"
     assert data["sources"] == []
     assert data["handoffReason"] == reason
+    assert data["handoffTicket"]["reasonCode"] == reason
     assert data["inquiryUrl"] == "/inquiries/new"
     assert "1:1 문의" in data["answer"]
     if reason == "QUALITY_COMPLAINT":

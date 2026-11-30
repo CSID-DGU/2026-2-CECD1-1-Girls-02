@@ -255,9 +255,10 @@ def _assert_indexable(chunks: list[Chunk], collection: str) -> None:
             or metadata.get("usage_scope") != VOC_USAGE
             or metadata.get("allowed_use") != VOC_USAGE
             or metadata.get("case_status") != "READY_FOR_REVIEW"
+            or metadata.get("review_status") != "APPROVED"
         ):
             raise IngestionError(
-                "only READY_FOR_REVIEW, AGENT_REFERENCE_ONLY VOC chunks may be indexed"
+                "only approved, READY_FOR_REVIEW, AGENT_REFERENCE_ONLY VOC chunks may be indexed"
             )
 
 

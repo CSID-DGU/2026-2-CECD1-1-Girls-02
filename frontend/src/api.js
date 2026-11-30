@@ -59,8 +59,12 @@ export const getFaq = (faqId) => request(`/api/v1/faqs/${encodeURIComponent(faqI
 export const getInquiryCategories = () => request("/api/v1/inquiry-categories", { headers: brandHeader });
 export const searchStores = ({ keyword, page = 0, size = 20 } = {}) =>
   request("/api/v1/stores", { query: { keyword, page, size }, headers: brandHeader });
-export const createInquiry = (inquiry) =>
-  request("/api/v1/inquiries", { method: "POST", body: { brandId: BRAND_CODE, ...inquiry } });
+export const createInquiry = (inquiry, sessionKey = null) =>
+  request("/api/v1/inquiries", {
+    method: "POST",
+    body: { brandId: BRAND_CODE, ...inquiry },
+    headers: sessionKey ? sessionHeader(sessionKey) : {},
+  });
 export const getInquiryStatus = (inquiryId, receiptToken) =>
   request(`/api/v1/inquiries/${encodeURIComponent(inquiryId)}`, { query: { receiptToken } });
 

@@ -38,6 +38,10 @@ class InquiryCreateRequest(CamelModel):
         default=None,
         max_length=100,
     )
+    handoff_message_id: str | None = Field(
+        default=None,
+        description="챗봇 이관 메시지 ID. 이관 흐름에서만 사용합니다.",
+    )
     privacy_consent: bool
 
     @field_validator("title", "content", "customer_name")

@@ -5,7 +5,7 @@ import secrets
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -15,6 +15,9 @@ from app.ai.models import DraftAction
 from app.core.errors import AppError, ErrorCode
 from app.db.models import (
     AnswerDraft,
+    ChatConversation,
+    ChatDecision,
+    ChatMessage,
     Inquiry,
     InquiryCategory,
     InquiryStatus,
@@ -49,6 +52,69 @@ class NewInquiry:
     content: str
     customer_name: str
     store_name: str | None
+    handoff_message_id: int | None = None
+    handoff_summary: str | None = None
+    handoff_category_suggestion: list[str] | None = None
+    handoff_admin_memo: str | None = None
+
+
+def resolve_handoff_message(
+    db: Session,
+    *,
+    message_id: int | None,
+    session_key: str | None,
+) -> tuple[int, str, list[str], str]:
+    """Return server-verified metadata for a customer's own handoff message.
+
+    The browser can name only a message ID. Priority and internal memo are read
+    from the stored ticket after its chat-session ownership has been verified.
+    """
+    if message_id is None or not session_key:
+        raise AppError(ErrorCode.INVALID_INPUT, "챗봇 이관 정보가 올바르지 않습니다.")
+
+    message = db.scalar(
+        select(ChatMessage)
+        .join(ChatConversation)
+        .where(
+            ChatMessage.id == message_id,
+            ChatConversation.session_key == session_key,
+            ChatMessage.decision == ChatDecision.HANDOFF,
+        )
+    )
+    ticket = message.handoff_ticket if message is not None else None
+    if not isinstance(ticket, dict):
+        raise AppError(ErrorCode.INVALID_INPUT, "사용할 수 없는 챗봇 이관 정보입니다.")
+
+    required = (
+        "inquiry_type",
+        "priority",
+        "reason_code",
+        "summary",
+        "required_follow_up",
+    )
+    if (
+        not all(key in ticket for key in required)
+        or not all(isinstance(ticket[key], str) for key in required[:-1])
+        or not isinstance(ticket["required_follow_up"], list)
+    ):
+        raise AppError(ErrorCode.INVALID_INPUT, "챗봇 이관 정보가 손상되었습니다.")
+
+    follow_up = [
+        str(item) for item in ticket["required_follow_up"] if str(item).strip()
+    ]
+    memo_lines = [
+        f"AI 이관 우선순위: {ticket['priority']}",
+        f"AI 이관 사유 코드: {ticket['reason_code']}",
+    ]
+    if follow_up:
+        memo_lines.append("확인 필요: " + ", ".join(follow_up))
+
+    return (
+        message.id,
+        ticket["summary"],
+        [ticket["inquiry_type"]],
+        "\n".join(memo_lines),
+    )
 
 
 # ---------- 분류 경로 해석 ----------
@@ -127,9 +193,17 @@ def create_inquiry(
             content=new.content,
             store_name=new.store_name,
             customer_name=new.customer_name,
-            privacy_consented_at=datetime.now(timezone.utc),
+            privacy_consented_at=datetime.now(UTC),
             receipt_token=str(uuid.uuid4()),
-            status=InquiryStatus.DRAFT_GENERATING,
+            status=(
+                InquiryStatus.PENDING_REVIEW
+                if new.handoff_message_id is not None
+                else InquiryStatus.DRAFT_GENERATING
+            ),
+            handoff_message_id=new.handoff_message_id,
+            summary=new.handoff_summary,
+            category_suggestion=new.handoff_category_suggestion,
+            admin_memo=new.handoff_admin_memo,
         )
 
         db.add(inquiry)

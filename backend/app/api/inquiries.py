@@ -5,13 +5,14 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     Depends,
+    Header,
     Path,
     Query,
     status,
 )
 
 from app.api.deps import DbSession
-from app.core.public_id import INQUIRY, parse_public_id
+from app.core.public_id import INQUIRY, MESSAGE, parse_public_id
 from app.core.response import ApiResponse, ok
 from app.schemas.inquiry import (
     InquiryCreatedData,
@@ -20,7 +21,6 @@ from app.schemas.inquiry import (
 )
 from app.services import inquiry_service
 from app.services.brand_service import get_active_brand
-
 
 router = APIRouter(
     prefix="/api/v1/inquiries",
@@ -48,8 +48,19 @@ def create_inquiry(
         DraftScheduler,
         Depends(get_draft_scheduler),
     ],
+    session_key: Annotated[
+        str | None,
+        Header(alias="X-Chat-Session-Key"),
+    ] = None,
 ) -> ApiResponse[InquiryCreatedData]:
     brand = get_active_brand(db, body.brand_id)
+    handoff = None
+    if body.handoff_message_id:
+        handoff = inquiry_service.resolve_handoff_message(
+            db,
+            message_id=parse_public_id(MESSAGE, body.handoff_message_id),
+            session_key=session_key,
+        )
 
     inquiry = inquiry_service.create_inquiry(
         db,
@@ -60,14 +71,16 @@ def create_inquiry(
             content=body.content,
             customer_name=body.customer_name,
             store_name=body.store_name,
+            handoff_message_id=handoff[0] if handoff else None,
+            handoff_summary=handoff[1] if handoff else None,
+            handoff_category_suggestion=handoff[2] if handoff else None,
+            handoff_admin_memo=handoff[3] if handoff else None,
         ),
     )
 
-    # 응답 이후 AI 초안 생성을 시작한다.
-    background_tasks.add_task(
-        schedule_draft,
-        inquiry.id,
-    )
+    # 이미 사람이 검토해야 한다고 판단된 이관 건은 LLM을 다시 호출하지 않는다.
+    if handoff is None:
+        background_tasks.add_task(schedule_draft, inquiry.id)
 
     return ok(
         InquiryCreatedData.from_model(inquiry),

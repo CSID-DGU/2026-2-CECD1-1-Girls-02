@@ -76,7 +76,7 @@ function InquiryPanel({ inquiryId, onChanged }) {
         <div className="section-title"><span className="step">1</span><div><h3>문의 내용</h3><p>연락처 등 민감 정보는 표시하지 않습니다.</p></div></div>
         <dl className="detail-meta compact"><div><dt>고객</dt><dd>{detail.customerName}</dd></div><div><dt>매장</dt><dd>{detail.storeName ?? "-"}</dd></div><div><dt>분류</dt><dd>{detail.categoryPath.join(" > ") || "-"}</dd></div></dl>
         <blockquote>{detail.content}</blockquote>
-        {(detail.summary || detail.categorySuggestion) && <div className="ai-hint"><strong>AI 요약</strong><p>{detail.summary ?? "-"}</p>{detail.categorySuggestion && <small>분류 제안: {detail.categorySuggestion.join(" > ")}</small>}</div>}
+        {(detail.summary || detail.categorySuggestion || detail.adminMemo) && <div className="ai-hint"><strong>AI 이관 정보</strong><p>{detail.summary ?? "-"}</p>{detail.categorySuggestion && <small>분류 제안: {detail.categorySuggestion.join(" > ")}</small>}{detail.adminMemo && <small>담당자 확인: {detail.adminMemo}</small>}</div>}
         <div className="section-title evidence-title"><span className="step">2</span><div><h3>초안 근거</h3><p>AI가 답변 초안에 인용한 공식 문서입니다.</p></div></div>
         <SourceList sources={detail.draft.sources} emptyText={detail.status === "DRAFT_GENERATING" ? "AI 초안을 생성하고 있습니다." : "인용된 공식 근거가 없습니다. 담당자 확인이 필요한 문의입니다."} />
       </section>
