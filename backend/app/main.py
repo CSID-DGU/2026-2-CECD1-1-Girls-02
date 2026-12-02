@@ -19,7 +19,9 @@ from app.core.config import get_settings
 from app.core.exception_handlers import register_exception_handlers
 
 settings = get_settings()
-logger = logging.getLogger(__name__)
+# Uvicorn configures this logger at INFO level.  Using it for lifespan events
+# keeps deployment-critical warm-up status visible in the server console.
+logger = logging.getLogger("uvicorn.error")
 
 
 @asynccontextmanager
