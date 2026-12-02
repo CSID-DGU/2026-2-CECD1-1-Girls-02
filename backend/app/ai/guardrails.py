@@ -25,7 +25,10 @@ _GENERAL_EXPIRY_POLICY = re.compile(
 )
 _FOOD_SAFETY_INCIDENT = re.compile(
     r"이물질|머리카락|벌레|곰팡이|악취|"
-    r"(?:알레르기|두드러기|복통|구토).{0,20}(?:증상|반응|아프|응급|병원)"
+    # Health symptoms and allergy concerns need a human response even when a
+    # customer does not add words such as "symptom" or "hospital".  These
+    # terms also match the high-risk vocabulary that excludes unsafe VOCs.
+    r"알레르기|알러지|두드러기|복통|구토|배탈|설사|배.{0,3}아프"
 )
 _UNANNOUNCED_INFORMATION = re.compile(
     r"(?:다음\s*달|다음\s*주|다음주|앞으로|예정).{0,24}(?:신메뉴|이벤트|프로모션|가격|출시)|"

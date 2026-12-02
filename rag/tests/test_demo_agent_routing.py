@@ -30,7 +30,9 @@ class DemoAgentRoutingTest(unittest.TestCase):
         ):
             with self.subTest(question=question):
                 output = self.run_demo(question)
-                self.assertIn("State 변경: 없음", output)
+                # Classification records the pipeline start timestamp but does
+                # not alter the routing flags for an ordinary question.
+                self.assertIn("State 변경: ['pipeline_started_at']", output)
                 self.assertIn("선택된 경로: retrieve", output)
                 self.assertIn("검색 실제 호출: NO", output)
 

@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from datetime import UTC, datetime
+from hashlib import sha256
+from pathlib import Path
 
 _BACKEND_ROOT = Path(__file__).resolve().parents[1]
 _REPOSITORY_ROOT = _BACKEND_ROOT.parent
@@ -13,6 +15,7 @@ sys.path.insert(0, str(_BACKEND_ROOT))
 
 from app.ai.rag_evaluation import evaluate_case, parse_case, summarize
 from app.ai.retrieval_adapter import OfficialRetrievalAdapter
+from app.core.config import get_settings
 
 
 def main() -> int:
@@ -24,10 +27,23 @@ def main() -> int:
     if not 1 <= args.top_k <= 50:
         raise SystemExit("--top-k must be between 1 and 50")
 
-    cases = [parse_case(row) for row in json.loads(args.cases.read_text(encoding="utf-8"))]
+    raw_cases = args.cases.read_bytes()
+    cases = [parse_case(row) for row in json.loads(raw_cases.decode("utf-8"))]
     search = OfficialRetrievalAdapter.connect()
     results = [evaluate_case(case, search, top_k=args.top_k) for case in cases]
-    report = {"top_k": args.top_k, "summary": summarize(results), "results": results}
+    settings = get_settings()
+    report = {
+        "top_k": args.top_k,
+        "evaluation_metadata": {
+            "generated_at": datetime.now(UTC).isoformat(),
+            "case_set_sha256": sha256(raw_cases).hexdigest(),
+            "case_count": len(cases),
+            "collection": settings.chroma_official_collection,
+            "embedding_model": settings.rag_embedding_model,
+        },
+        "summary": summarize(results),
+        "results": results,
+    }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report["summary"], ensure_ascii=False))

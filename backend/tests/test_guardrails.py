@@ -62,6 +62,20 @@ def test_food_quality_complaint_is_handed_off_before_retrieval() -> None:
         assert requires_quality_complaint_handoff(inquiry)
 
 
+def test_food_safety_health_and_allergy_concerns_are_handed_off_before_retrieval() -> None:
+    for inquiry in (
+        "배가 아파요.",
+        "새우 알레르기가 있는데 먹어도 되나요?",
+        "알러지가 있어서 성분 확인이 필요해요.",
+        "먹고 배탈이 났어요.",
+        "설사를 했어요.",
+        "두드러기가 올라왔어요.",
+    ):
+        decision = evaluate_input_guardrail(inquiry)
+        assert decision.should_handoff
+        assert decision.reason_code == "FOOD_SAFETY_INCIDENT"
+
+
 def test_general_product_policy_is_not_treated_as_quality_complaint() -> None:
     decision = evaluate_input_guardrail("핫소스 제공 기준을 알려주세요.")
     assert not decision.should_handoff

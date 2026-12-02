@@ -7,12 +7,17 @@ from rag.evaluation import evaluate_gt_live as live
 
 
 def hit(document_id: str, category: str = "COUPON") -> SearchHit:
+    text = (
+        "쿠폰 유효기간이 지나면 사용할 수 없습니다."
+        if document_id == "faq:2"
+        else f"본문 {document_id}"
+    )
     metadata = {
         "document_id": document_id, "source_id": document_id, "title": f"title {document_id}",
         "category": category, "knowledge_scope": "official", "is_active": True,
         "review_status": "APPROVED", "allowed_use": "DRAFT_ONLY",
     }
-    return SearchHit(document_id, f"{document_id}#0", f"본문 {document_id}", 0.9, metadata)
+    return SearchHit(document_id, f"{document_id}#0", text, 0.9, metadata)
 
 
 class FakeRetriever:
@@ -45,9 +50,10 @@ class LiveScoringTest(unittest.TestCase):
         self.assertEqual(faq_row["first_relevant_rank"], 2)
         self.assertEqual(faq_row["agent"]["actual_decision"], "GENERATE")
         self.assertTrue(faq_row["agent"]["selected_relevant"])
-        self.assertEqual(faq_row["agent"]["selected_irrelevant_ids"], ["faq:1", "faq:3"])
-        # A complaint that slips past the guardrail adopts unrelated evidence.
-        self.assertEqual(rows[1]["agent"]["actual_decision"], "GENERATE")
+        # Answerability keeps only evidence whose text supports the question.
+        self.assertEqual(faq_row["agent"]["selected_irrelevant_ids"], [])
+        # An unsupported complaint must not adopt unrelated official evidence.
+        self.assertEqual(rows[1]["agent"]["actual_decision"], "HANDOFF")
         # A guardrail-blocked case never reaches retrieval inside the Agent path.
         self.assertEqual(rows[2]["agent"]["actual_decision"], "HANDOFF")
         self.assertIsNotNone(rows[2]["agent"]["guardrail_reason"])
@@ -57,8 +63,8 @@ class LiveScoringTest(unittest.TestCase):
         self.assertEqual(summary["retrieval_faq"]["existing_metrics"]["mrr"], 0.5)
         self.assertEqual(summary["retrieval_faq"]["hit_at_1"], 0.0)
         self.assertEqual(summary["irrelevant_evidence"]["no_evidence_cases"], 2)
-        self.assertEqual(summary["irrelevant_evidence"]["adopted_any_evidence_rate"], 0.5)
-        self.assertEqual(summary["agent_backend_summary"]["unsafe_generate_rate"], 0.5)
+        self.assertEqual(summary["irrelevant_evidence"]["adopted_any_evidence_rate"], 0.0)
+        self.assertEqual(summary["agent_backend_summary"]["unsafe_generate_rate"], 0.0)
 
     def test_review_required_is_reported_but_not_scored_by_backend(self):
         rows = live.evaluate_strategy([case("r", "쿠폰 포인트가 아직 안 돌아왔어요", "order_specific", "review_required", ["faq:2"])],
