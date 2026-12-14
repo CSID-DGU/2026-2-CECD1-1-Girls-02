@@ -8,6 +8,11 @@ import { ALLOWED_TRANSITIONS, INQUIRY_STATUS, REVIEWABLE, TRANSITION_LABELS, fla
 import { formatDateTime } from "../lib/format";
 
 const PAGE_SIZE = 20;
+const PACKET_LABELS = { order_channel: "이용 방식", membership_status: "회원 상태", topic: "문의 주제" };
+const PACKET_VALUES = {
+  ONLINE: "온라인 주문", STORE: "매장 주문", PICKUP: "포장", DELIVERY: "배달",
+  MEMBER: "회원", GUEST: "비회원", COUPON_OR_DISCOUNT: "쿠폰·할인",
+};
 
 function InquiryList({ filters, onFilters, result, selectedId, onSelect, categories, error }) {
   const totalPages = result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 0;
@@ -77,6 +82,14 @@ function InquiryPanel({ inquiryId, onChanged }) {
         <dl className="detail-meta compact"><div><dt>고객</dt><dd>{detail.customerName}</dd></div><div><dt>매장</dt><dd>{detail.storeName ?? "-"}</dd></div><div><dt>분류</dt><dd>{detail.categoryPath.join(" > ") || "-"}</dd></div></dl>
         <blockquote>{detail.content}</blockquote>
         {(detail.summary || detail.categorySuggestion || detail.adminMemo) && <div className="ai-hint"><strong>AI 이관 정보</strong><p>{detail.summary ?? "-"}</p>{detail.categorySuggestion && <small>분류 제안: {detail.categorySuggestion.join(" > ")}</small>}{detail.adminMemo && <small>담당자 확인: {detail.adminMemo}</small>}</div>}
+        {detail.handoffPacket && <div className="ai-hint">
+          <strong>AI 이관 패킷</strong>
+          <p>{detail.handoffPacket.summary}</p>
+          <small>의도: {detail.handoffPacket.intent} · 사유: {detail.handoffPacket.reasonCode}</small>
+          {Object.entries(detail.handoffPacket.collectedInformation ?? {}).map(([key, value]) => <small key={key}>{PACKET_LABELS[key] ?? key}: {PACKET_VALUES[value] ?? value}</small>)}
+          {detail.handoffPacket.attemptedEvidence?.length > 0 && <small>확인한 공식 문서: {detail.handoffPacket.attemptedEvidence.join(", ")}</small>}
+          {detail.handoffPacket.requiredFollowUp?.length > 0 && <small>추가 확인: {detail.handoffPacket.requiredFollowUp.join(", ")}</small>}
+        </div>}
         <div className="section-title evidence-title"><span className="step">2</span><div><h3>초안 근거</h3><p>AI가 답변 초안에 인용한 공식 문서입니다.</p></div></div>
         <SourceList sources={detail.draft.sources} emptyText={detail.status === "DRAFT_GENERATING" ? "AI 초안을 생성하고 있습니다." : "인용된 공식 근거가 없습니다. 담당자 확인이 필요한 문의입니다."} />
       </section>

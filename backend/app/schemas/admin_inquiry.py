@@ -66,6 +66,38 @@ class DraftData(CamelModel):
     sources: list[SourceItem]
 
 
+class HandoffPacketData(CamelModel):
+    intent: str
+    collected_information: dict[str, str]
+    attempted_evidence: list[str]
+    reason_code: str
+    priority: str
+    summary: str
+    required_follow_up: list[str]
+
+    @classmethod
+    def from_storage(cls, value: dict[str, object]) -> "HandoffPacketData":
+        raw_details = value.get("collected_information", {})
+        details = (
+            {str(key): str(item) for key, item in raw_details.items()}
+            if isinstance(raw_details, dict)
+            else {}
+        )
+        raw_evidence = value.get("attempted_evidence", [])
+        evidence = [str(item) for item in raw_evidence] if isinstance(raw_evidence, list) else []
+        raw_follow_up = value.get("required_follow_up", [])
+        follow_up = [str(item) for item in raw_follow_up] if isinstance(raw_follow_up, list) else []
+        return cls(
+            intent=str(value.get("intent") or "UNKNOWN"),
+            collected_information=details,
+            attempted_evidence=evidence,
+            reason_code=str(value.get("reason_code") or "UNKNOWN"),
+            priority=str(value.get("priority") or "NORMAL"),
+            summary=str(value.get("summary") or ""),
+            required_follow_up=follow_up,
+        )
+
+
 class AdminInquiryDetail(CamelModel):
     inquiry_id: str
     title: str
@@ -76,6 +108,7 @@ class AdminInquiryDetail(CamelModel):
     summary: str | None
     category_suggestion: list[str] | None
     admin_memo: str | None
+    handoff_packet: HandoffPacketData | None
     status: InquiryStatus
     draft: DraftData
     created_at: datetime
@@ -99,6 +132,7 @@ class AdminInquiryDetail(CamelModel):
             summary=inquiry.summary,
             category_suggestion=inquiry.category_suggestion,
             admin_memo=inquiry.admin_memo,
+            handoff_packet=(HandoffPacketData.from_storage(inquiry.handoff_packet) if inquiry.handoff_packet else None),
             status=inquiry.status,
             draft=DraftData(
                 answer_text=answer_text,

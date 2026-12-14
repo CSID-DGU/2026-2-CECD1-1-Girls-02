@@ -64,4 +64,7 @@ def test_handoff_ticket_is_returned_and_persisted_with_chat_message(db_session: 
         "reasonCode": "FOOD_SAFETY_INCIDENT",
         "summary": "식품 안전 관련 사실 확인이 필요한 문의입니다.",
         "requiredFollowUp": ["주문 내역 확인", "매장 확인", "안전 조치 여부 확인"],
+        "intent": "UNKNOWN",
+        "collectedInformation": {},
+        "attemptedEvidence": [],
     }

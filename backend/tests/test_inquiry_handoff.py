@@ -58,6 +58,7 @@ def test_verified_handoff_is_copied_to_inquiry_and_skips_ai_draft(
             handoff_summary=handoff[1],
             handoff_category_suggestion=handoff[2],
             handoff_admin_memo=handoff[3],
+            handoff_packet=handoff[4],
         ),
     )
 
@@ -68,6 +69,15 @@ def test_verified_handoff_is_copied_to_inquiry_and_skips_ai_draft(
     assert inquiry.summary == "식품 안전 관련 사실 확인이 필요한 문의입니다."
     assert inquiry.category_suggestion == ["SAFETY"]
     assert "HIGH" in (inquiry.admin_memo or "")
+    assert inquiry.handoff_packet == {
+        "intent": "UNKNOWN",
+        "collected_information": {},
+        "attempted_evidence": [],
+        "reason_code": "FOOD_SAFETY_INCIDENT",
+        "priority": "HIGH",
+        "summary": "식품 안전 관련 사실 확인이 필요한 문의입니다.",
+        "required_follow_up": ["주문 내역 확인", "매장 확인"],
+    }
 
 
 def test_handoff_message_from_another_session_is_rejected(db_session: Session) -> None:

@@ -20,6 +20,7 @@ from time import perf_counter
 from typing import Any, Protocol, TypedDict
 
 from app.ai.answerability import assess_answerability
+from app.ai.clarification import clarification_for
 from app.ai.context import ContextBuildResult, RetrievedChunk, build_official_context
 from app.ai.guardrails import evaluate_input_guardrail
 from app.ai.handoff import requires_franchise_handoff
@@ -57,6 +58,10 @@ class VocCaseSearch(Protocol):
 class AgentState(TypedDict, total=False):
     inquiry_text: str
     request_purpose: str
+    clarification_count: int
+    intent: str
+    missing_slots: list[str]
+    clarification_question: str
     pipeline_started_at: float
     has_individual_order_context: bool
     is_sensitive: bool
@@ -216,7 +221,26 @@ def build_rag_agent_graph(
             return "generate"
         if not state.get("retrieval_failed") and state.get("request_purpose") == AGENT_DRAFT_PURPOSE:
             return "voc_fallback"
+        if not state.get("retrieval_failed") and clarification_for(
+            state["inquiry_text"], clarification_count=state.get("clarification_count", 0)
+        ):
+            return "clarify"
         return "handoff"
+
+    def clarify(state: AgentState) -> dict[str, object]:
+        request = clarification_for(state["inquiry_text"], clarification_count=state.get("clarification_count", 0))
+        if request is None:  # Defensive: routing and state must agree.
+            return {}
+        logger.info(
+            "rag_agent_clarification intent=%s missing_slots=%s",
+            request.intent,
+            list(request.missing_slots),
+        )
+        return {
+            "intent": request.intent,
+            "missing_slots": list(request.missing_slots),
+            "clarification_question": request.question,
+        }
 
     def voc_fallback(state: AgentState) -> dict[str, object]:
         if is_safety_risk(state["inquiry_text"]):
@@ -267,6 +291,7 @@ def build_rag_agent_graph(
     graph = StateGraph(AgentState)
     graph.add_node("classify", classify)
     graph.add_node("retrieve", retrieve)
+    graph.add_node("clarify", clarify)
     graph.add_node("voc_fallback", voc_fallback)
     graph.add_node("generate", generate)
     graph.add_node("generate_reference", generate_reference)
@@ -275,12 +300,13 @@ def build_rag_agent_graph(
     graph.add_conditional_edges("classify", route_after_classify, {"retrieve": "retrieve", "handoff": "handoff"})
     graph.add_conditional_edges(
         "retrieve", route_after_retrieve,
-        {"generate": "generate", "voc_fallback": "voc_fallback", "handoff": "handoff"},
+        {"generate": "generate", "voc_fallback": "voc_fallback", "clarify": "clarify", "handoff": "handoff"},
     )
     graph.add_conditional_edges(
         "voc_fallback", route_after_voc, {"generate_reference": "generate_reference", "handoff": "handoff"}
     )
     graph.add_edge("generate", END)
     graph.add_edge("generate_reference", END)
+    graph.add_edge("clarify", END)
     graph.add_edge("handoff", END)
     return graph.compile()

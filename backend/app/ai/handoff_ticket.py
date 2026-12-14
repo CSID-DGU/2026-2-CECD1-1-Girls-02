@@ -30,6 +30,9 @@ class HandoffTicketPayload:
     reason_code: str
     summary: str
     required_follow_up: tuple[str, ...]
+    intent: str
+    collected_information: dict[str, str]
+    attempted_evidence: tuple[str, ...]
 
     def as_storage_dict(self) -> dict[str, object]:
         """Use JSON primitives so the payload can be stored with a chat message."""
@@ -39,6 +42,9 @@ class HandoffTicketPayload:
             "reason_code": self.reason_code,
             "summary": self.summary,
             "required_follow_up": list(self.required_follow_up),
+            "intent": self.intent,
+            "collected_information": dict(self.collected_information),
+            "attempted_evidence": list(self.attempted_evidence),
         }
 
 
@@ -82,7 +88,13 @@ _TICKET_RULES: dict[str, tuple[HandoffInquiryType, HandoffPriority, str, tuple[s
 }
 
 
-def build_handoff_ticket(reason_code: str) -> HandoffTicketPayload:
+def build_handoff_ticket(
+    reason_code: str,
+    *,
+    intent: str = "UNKNOWN",
+    collected_information: dict[str, str] | None = None,
+    attempted_evidence: tuple[str, ...] = (),
+) -> HandoffTicketPayload:
     """Return a deterministic, privacy-safe ticket handoff payload."""
     rule = _TICKET_RULES.get(reason_code)
     if rule is None:
@@ -92,6 +104,9 @@ def build_handoff_ticket(reason_code: str) -> HandoffTicketPayload:
             reason_code,
             "공식 근거 또는 AI 출력 확인이 필요한 문의입니다.",
             ("문의 내용 및 관련 정책 확인",),
+            intent,
+            dict(collected_information or {}),
+            attempted_evidence,
         )
     inquiry_type, priority, summary, required_follow_up = rule
     return HandoffTicketPayload(
@@ -100,4 +115,7 @@ def build_handoff_ticket(reason_code: str) -> HandoffTicketPayload:
         reason_code,
         summary,
         required_follow_up,
+        intent,
+        dict(collected_information or {}),
+        attempted_evidence,
     )

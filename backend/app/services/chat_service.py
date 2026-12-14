@@ -9,10 +9,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.ai.answerability import infer_query_categories
+from app.ai.clarification import extract_safe_collected_information
 from app.ai.context import ContextBuildResult
 from app.ai.guardrails import evaluate_input_guardrail
 from app.ai.handoff_ticket import HandoffTicketPayload, build_handoff_ticket
@@ -58,6 +59,7 @@ class ChatEvidence:
 class ChatReply:
     conversation: ChatConversation
     answered: bool
+    clarifying: bool
     answer: str
     sources: list[ChatEvidence]  # 고객에게 보여줄 근거 (실제로 인용한 것만)
     handoff_reason: str | None
@@ -136,7 +138,19 @@ def with_previous_question(db: Session, conversation: ChatConversation, message:
     질문만으로 업무 주제(주문·쿠폰·멤버십 등)가 드러나면 그대로 둔다. LLM 호출 없이
     결정적으로 동작하며, 이관 사유 판단과 DB 저장은 항상 원래 질문을 기준으로 한다.
     """
-    if infer_query_categories(message):
+    previous_assistant_decision = db.scalar(
+        select(ChatMessage.decision)
+        .where(
+            ChatMessage.conversation_id == conversation.id,
+            ChatMessage.role == ChatRole.ASSISTANT,
+        )
+        .order_by(ChatMessage.id.desc())
+        .limit(1)
+    )
+    # A clarification reply establishes the topic.  Its answer may itself
+    # contain another business keyword (for example, "온라인 주문"), but it
+    # must still be combined with the question that requested the detail.
+    if infer_query_categories(message) and previous_assistant_decision is not ChatDecision.CLARIFY:
         return message
     previous = db.scalars(
         select(ChatMessage.content)
@@ -148,6 +162,32 @@ def with_previous_question(db: Session, conversation: ChatConversation, message:
     if not previous:
         return message
     return f"이전 질문: {previous}\n후속 질문: {message}"
+
+
+def _clarification_count(db: Session, conversation: ChatConversation) -> int:
+    """A customer gets at most one clarification per conversation."""
+    return int(
+        db.scalar(
+            select(func.count())
+            .select_from(ChatMessage)
+            .where(
+                ChatMessage.conversation_id == conversation.id,
+                ChatMessage.role == ChatRole.ASSISTANT,
+                ChatMessage.decision == ChatDecision.CLARIFY,
+            )
+        )
+        or 0
+    )
+
+
+def _intent_of(question: str) -> str:
+    categories = infer_query_categories(question)
+    return f"{categories[0]}_POLICY" if categories else "UNKNOWN"
+
+
+def _attempted_evidence(evidence: list[ChatEvidence]) -> tuple[str, ...]:
+    """Keep document titles, never internal source IDs, in the handoff packet."""
+    return tuple(dict.fromkeys(item.title for item in evidence if item.title))[:3]
 
 
 # ---------- 질문 처리 ----------
@@ -174,7 +214,34 @@ def ask(
     # 2) AI 실행 (Chroma·Ollama가 수 초 걸릴 수 있어 DB 트랜잭션 밖에서 실행)
     #    후속 질문이면 직전 질문을 함께 넘겨 문맥이 필요한 질문도 검색되게 한다.
     inquiry_text = with_previous_question(db, conversation, message) if continuing else message
-    state = agent.invoke({"inquiry_text": inquiry_text})
+    clarification_count = _clarification_count(db, conversation)
+    agent_input: dict[str, object] = {"inquiry_text": inquiry_text}
+    if clarification_count:
+        agent_input["clarification_count"] = clarification_count
+    state = agent.invoke(agent_input)
+
+    clarification_question = state.get("clarification_question")
+    if isinstance(clarification_question, str) and clarification_question.strip():
+        reply_message = ChatMessage(
+            conversation_id=conversation.id,
+            role=ChatRole.ASSISTANT,
+            content=clarification_question,
+            decision=ChatDecision.CLARIFY,
+        )
+        db.add(reply_message)
+        db.commit()
+        return ChatReply(
+            conversation=conversation,
+            answered=False,
+            clarifying=True,
+            answer=clarification_question,
+            sources=[],
+            handoff_reason=None,
+            handoff_ticket=None,
+            handoff_message_id=None,
+            request_id=request_id,
+        )
+
     result = state.get("result")
     if not isinstance(result, DraftResult):
         raise TypeError("RAG Agent completed without a DraftResult")
@@ -191,7 +258,12 @@ def ask(
 
     answered = result.action is DraftAction.DRAFT_FOR_REVIEW and bool(result.draft_text)
     reason = None if answered else handoff_reason_code(message, result, evidence)
-    ticket = None if answered else build_handoff_ticket(reason)
+    ticket = None if answered else build_handoff_ticket(
+        reason,
+        intent=str(state.get("intent") or _intent_of(inquiry_text)),
+        collected_information=extract_safe_collected_information(inquiry_text),
+        attempted_evidence=_attempted_evidence(evidence),
+    )
     answer = result.draft_text if answered else handoff_answer(reason)
 
     # 4) 답변 저장
@@ -212,6 +284,7 @@ def ask(
     return ChatReply(
         conversation=conversation,
         answered=answered,
+        clarifying=False,
         answer=answer,
         sources=[e for e in evidence if e.cited] if answered else [],
         handoff_reason=reason,

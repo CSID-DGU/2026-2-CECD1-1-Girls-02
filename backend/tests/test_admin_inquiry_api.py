@@ -266,7 +266,7 @@ def test_detail_with_ai_draft_and_cited_sources(
         "inquiryId", "title", "content",
         "customerName", "storeName", "categoryPath",
         "summary", "categorySuggestion", "status",
-        "draft", "createdAt", "updatedAt", "adminMemo",
+        "draft", "createdAt", "updatedAt", "adminMemo", "handoffPacket",
     }
 
     assert data["draft"] == {
@@ -281,6 +281,7 @@ def test_detail_with_ai_draft_and_cited_sources(
     }
 
     assert data["summary"] is None
+    assert data["handoffPacket"] is None
 
 
 def test_detail_of_escalated_and_generating(

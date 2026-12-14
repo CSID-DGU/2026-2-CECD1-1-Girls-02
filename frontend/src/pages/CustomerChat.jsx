@@ -13,7 +13,7 @@ function fromHistory(message) {
     id: message.messageId,
     role: message.role === "USER" ? "user" : "assistant",
     text: message.content,
-    mode: message.decision === "HANDOFF" ? "HANDOFF" : "ANSWERED",
+    mode: message.decision === "HANDOFF" ? "HANDOFF" : message.decision === "CLARIFY" ? "CLARIFY" : "ANSWERED",
     sources: (message.sources ?? []).map((source) => ({ title: source.documentTitle, chunkId: source.chunkId })),
   };
 }
@@ -84,6 +84,7 @@ export default function CustomerChat({ onCreateInquiry }) {
           <span className={`avatar ${message.role === "assistant" ? "ai" : ""}`}>{message.role === "assistant" ? "e" : "고객"}</span>
           <div>
             <div className="bubble">{message.text}</div>
+            {message.mode === "CLARIFY" && <div className="handoff-row"><small>정확한 공식 안내를 위해 한 가지만 확인할게요.</small></div>}
             {message.mode === "HANDOFF" && <div className="handoff-row">
               {message.handoffReason && <small>{HANDOFF_REASONS[message.handoffReason] ?? message.handoffReason}</small>}
               <button className="secondary" type="button" onClick={() => onCreateInquiry(message.question ?? latestQuestion, message.handoffTicket, sessionKey)}>1:1 문의로 이어서 작성</button>

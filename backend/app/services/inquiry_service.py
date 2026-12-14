@@ -56,6 +56,7 @@ class NewInquiry:
     handoff_summary: str | None = None
     handoff_category_suggestion: list[str] | None = None
     handoff_admin_memo: str | None = None
+    handoff_packet: dict[str, object] | None = None
 
 
 def resolve_handoff_message(
@@ -63,7 +64,7 @@ def resolve_handoff_message(
     *,
     message_id: int | None,
     session_key: str | None,
-) -> tuple[int, str, list[str], str]:
+) -> tuple[int, str, list[str], str, dict[str, object]]:
     """Return server-verified metadata for a customer's own handoff message.
 
     The browser can name only a message ID. Priority and internal memo are read
@@ -109,11 +110,32 @@ def resolve_handoff_message(
     if follow_up:
         memo_lines.append("확인 필요: " + ", ".join(follow_up))
 
+    # Normalise optional fields added after the original handoff ticket, so
+    # previously stored tickets remain usable during the migration.
+    raw_details = ticket.get("collected_information", {})
+    details = (
+        {str(key): str(value) for key, value in raw_details.items() if str(key).strip() and str(value).strip()}
+        if isinstance(raw_details, dict)
+        else {}
+    )
+    raw_evidence = ticket.get("attempted_evidence", [])
+    evidence = [str(item) for item in raw_evidence if str(item).strip()] if isinstance(raw_evidence, list) else []
+    packet = {
+        "intent": str(ticket.get("intent") or "UNKNOWN"),
+        "collected_information": details,
+        "attempted_evidence": evidence,
+        "reason_code": ticket["reason_code"],
+        "priority": ticket["priority"],
+        "summary": ticket["summary"],
+        "required_follow_up": follow_up,
+    }
+
     return (
         message.id,
         ticket["summary"],
         [ticket["inquiry_type"]],
         "\n".join(memo_lines),
+        packet,
     )
 
 
@@ -201,6 +223,7 @@ def create_inquiry(
                 else InquiryStatus.DRAFT_GENERATING
             ),
             handoff_message_id=new.handoff_message_id,
+            handoff_packet=new.handoff_packet,
             summary=new.handoff_summary,
             category_suggestion=new.handoff_category_suggestion,
             admin_memo=new.handoff_admin_memo,

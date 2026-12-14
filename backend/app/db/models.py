@@ -50,6 +50,7 @@ class ChatRole(StrEnum):
 
 class ChatDecision(StrEnum):
     ANSWER = "ANSWER"
+    CLARIFY = "CLARIFY"
     HANDOFF = "HANDOFF"
 
 
@@ -180,6 +181,8 @@ class Inquiry(TimestampMixin, Base):
     handoff_message_id: Mapped[int | None] = mapped_column(
         ForeignKey("chat_messages.id"), unique=True, index=True
     )
+    # Privacy-safe structured information copied from the linked chat handoff.
+    handoff_packet: Mapped[dict[str, object] | None] = mapped_column(JSON)
     answer_content: Mapped[str | None] = mapped_column(Text)
     answered_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)

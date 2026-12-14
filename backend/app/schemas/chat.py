@@ -37,11 +37,14 @@ class HandoffTicketData(CamelModel):
     reason_code: str
     summary: str
     required_follow_up: list[str]
+    intent: str
+    collected_information: dict[str, str]
+    attempted_evidence: list[str]
 
 
 class ChatReplyData(CamelModel):
     conversation_id: str
-    mode: str  # ANSWERED | HANDOFF
+    mode: str  # ANSWERED | CLARIFY | HANDOFF
     answer: str
     sources: list[AnswerSource]
     handoff_reason: str | None
@@ -53,7 +56,7 @@ class ChatReplyData(CamelModel):
     def from_reply(cls, reply: ChatReply) -> "ChatReplyData":
         return cls(
             conversation_id=format_public_id(CONVERSATION, reply.conversation.id),
-            mode="ANSWERED" if reply.answered else "HANDOFF",
+            mode="ANSWERED" if reply.answered else "CLARIFY" if reply.clarifying else "HANDOFF",
             answer=reply.answer,
             sources=[AnswerSource(document_id=s.document_id, title=s.title, excerpt=s.excerpt) for s in reply.sources],
             handoff_reason=reply.handoff_reason,
@@ -67,11 +70,14 @@ class ChatReplyData(CamelModel):
                     reason_code=reply.handoff_ticket.reason_code,
                     summary=reply.handoff_ticket.summary,
                     required_follow_up=list(reply.handoff_ticket.required_follow_up),
+                    intent=reply.handoff_ticket.intent,
+                    collected_information=reply.handoff_ticket.collected_information,
+                    attempted_evidence=list(reply.handoff_ticket.attempted_evidence),
                 )
                 if reply.handoff_ticket
                 else None
             ),
-            inquiry_url=None if reply.answered else INQUIRY_URL,
+            inquiry_url=INQUIRY_URL if reply.handoff_ticket else None,
             request_id=reply.request_id,
         )
 

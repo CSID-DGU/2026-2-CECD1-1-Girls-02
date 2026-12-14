@@ -18,8 +18,8 @@ export function SourceList({ sources, emptyText = "표시할 공식 근거가 �
   if (!sources?.length) return <div className="no-evidence"><span>i</span><div><strong>{emptyText}</strong></div></div>;
   return <div className="source-list">
     {sources.map((source, index) => <article className="source-card" key={`${source.documentId ?? source.chunkId}-${index}`}>
-      <div className="source-topline"><span className="source-kind">공식 근거</span>{source.documentId && <span className="approved">{source.documentId}</span>}</div>
-      <h4>{source.title ?? source.documentTitle ?? source.documentId ?? source.chunkId}</h4>
+      <div className="source-topline"><span className="source-kind">공식 근거</span></div>
+      <h4>{source.title ?? source.documentTitle ?? "공식 문서"}</h4>
       {source.excerpt && <p>{source.excerpt}</p>}
     </article>)}
   </div>;

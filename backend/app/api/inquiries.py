@@ -75,6 +75,7 @@ def create_inquiry(
             handoff_summary=handoff[1] if handoff else None,
             handoff_category_suggestion=handoff[2] if handoff else None,
             handoff_admin_memo=handoff[3] if handoff else None,
+            handoff_packet=handoff[4] if handoff else None,
         ),
     )
 
