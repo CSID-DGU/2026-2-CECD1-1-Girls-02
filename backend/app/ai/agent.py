@@ -22,9 +22,10 @@ from typing import Any, Protocol, TypedDict
 from app.ai.answerability import assess_answerability
 from app.ai.clarification import clarification_for
 from app.ai.context import ContextBuildResult, RetrievedChunk, build_official_context
+from app.ai.evidence_gate.runtime.service import AceGateRuntime, GateMode
 from app.ai.guardrails import evaluate_input_guardrail
 from app.ai.handoff import requires_franchise_handoff
-from app.ai.models import DraftRequest, DraftResult, Evidence
+from app.ai.models import DraftRequest, DraftResult, Evidence, VerifiedConditionHints
 from app.ai.orchestrator import DraftOrchestrator
 from app.ai.retrieval_adapter import OfficialRetrievalUnavailable
 from app.ai.voc_fallback import (
@@ -78,6 +79,8 @@ class AgentState(TypedDict, total=False):
     voc_fallback: dict[str, Any]
     voc_retrieval_latency_ms: int
     retrieval_trace: dict[str, Any]
+    ace_gate: dict[str, Any]
+    condition_hints: VerifiedConditionHints
     result: DraftResult
 
 
@@ -103,6 +106,8 @@ def _request_from_state(
         is_safety_related=state.get("is_safety_related", False),
         is_urgent=state.get("is_urgent", False),
         retrieval_failed=state.get("retrieval_failed", False),
+        # Only an ACE-Gate ACTIVE request whose official evidence SEV verified carries hints, and only with that evidence.
+        condition_hints=state.get("condition_hints") if context is not None and context.official_evidence else None,
     )
 
 
@@ -112,6 +117,24 @@ def _hit_trace(hit: RetrievedChunk) -> dict[str, Any]:
         "chunk_id": hit.chunk_id,
         "document_id": str(hit.metadata.get("document_id") or hit.metadata.get("source_id") or ""),
         "score": round(float(hit.score), 4),
+    }
+
+
+def _gate_summary(trace: dict[str, Any], effective: str) -> dict[str, Any]:
+    """IDs, states and timings for the request trace (the full gate trace is logged separately)."""
+    sev = trace.get("sev") or {}
+    return {
+        "effective": effective,
+        "trace_id": trace.get("trace_id"),
+        "frozen_version": trace.get("frozen_version"),
+        "feg_decision": (trace.get("feg") or {}).get("decision"),
+        "final": trace.get("final"),
+        "final_evidence_ids": trace.get("final_evidence_ids", []),
+        "sev_called": bool(sev.get("called")),
+        "sev_status": sev.get("status"),
+        "sev_error": sev.get("error"),
+        "error": trace.get("error"),
+        "total_ms": (trace.get("timings_ms") or {}).get("total_ms"),
     }
 
 
@@ -146,6 +169,7 @@ def _finish(state: AgentState, result: DraftResult) -> dict[str, object]:
             "latency_ms": state.get("retrieval_latency_ms"),
         },
         "voc_fallback": voc_fallback,
+        "ace_gate": state.get("ace_gate") or {"mode": GateMode.OFF.value},
         "context": {
             "official_source_ids": list(result.event.official_source_ids),
             "voc_source_ids": list(result.event.voc_reference_ids),
@@ -172,6 +196,7 @@ def build_rag_agent_graph(
     top_k: int = 5,
     voc_search: VocCaseSearch | None = None,
     voc_settings: VocFallbackSettings | None = None,
+    evidence_gate: AceGateRuntime | None = None,
 ):
     """Build a compiled LangGraph agent without letting the LLM choose safety routes.
 
@@ -206,12 +231,48 @@ def build_rag_agent_graph(
 
         hits = tuple(hits)
         context_started = perf_counter()
+        mode = evidence_gate.mode if evidence_gate is not None else GateMode.OFF
+        gate_summary: dict[str, Any] = {"mode": mode.value}
+        if mode is GateMode.ACTIVE:
+            # The same Top-k hits are judged; no second search.  SEV sees official candidates only.
+            active = evidence_gate.assess_active(state["inquiry_text"], hits)
+            gate_summary.update(_gate_summary(active.trace, active.effective))
+            if active.outcome is not None or active.effective == "HOLD_ON_ERROR":
+                outcome = active.outcome
+                hints = None
+                if outcome is not None and outcome.decision == "SUFFICIENT":
+                    by_id = {hit.chunk_id: hit for hit in hits}
+                    context = build_official_context([by_id[e] for e in outcome.evidence_ids if e in by_id], max_chunks=top_k)
+                    reason = "ace_gate_sufficient"
+                    if outcome.source == "sev" and outcome.applicable_conditions and context.official_evidence:
+                        # The answer step sees exactly the SEV-verified evidence; hints point at those sources only.
+                        hints = VerifiedConditionHints([e.source_id for e in context.official_evidence], list(outcome.applicable_conditions))
+                        gate_summary["condition_hints"] = len(hints.conditions)
+                else:
+                    context = build_official_context([])
+                    reason = f"ace_gate_{outcome.decision.lower()}" if outcome is not None else "ace_gate_error_hold"
+                update = {
+                    "context": context,
+                    "official_hits": [_hit_trace(hit) for hit in hits],
+                    "answerability_reason": reason,
+                    "ace_gate": gate_summary,
+                    "retrieval_latency_ms": round((context_started - retrieval_started) * 1000),
+                    "context_latency_ms": round((perf_counter() - context_started) * 1000),
+                }
+                if hints is not None:
+                    update["condition_hints"] = hints
+                return update
         assessment = assess_answerability(state["inquiry_text"], hits)
         context = build_official_context(assessment.eligible_hits, max_chunks=top_k)
+        if mode is GateMode.SHADOW:
+            gate_summary.update(evidence_gate.submit_shadow(state["inquiry_text"], hits, {
+                "sufficient": bool(context.official_evidence), "reason": assessment.reason,
+                "selected": list(context.selected_chunk_ids)}))
         return {
             "context": context,
             "official_hits": [_hit_trace(hit) for hit in hits],
             "answerability_reason": assessment.reason,
+            "ace_gate": gate_summary,
             "retrieval_latency_ms": round((context_started - retrieval_started) * 1000),
             "context_latency_ms": round((perf_counter() - context_started) * 1000),
         }

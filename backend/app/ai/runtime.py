@@ -15,6 +15,7 @@ from rag.app.retrieval.official import OfficialSearchSettings
 from rag.app.retrieval.voc import VocCaseSearchService, VocSearchSettings
 
 from app.ai.agent import build_rag_agent_graph
+from app.ai.evidence_gate.runtime.service import AceGateRuntime, build_ace_gate_runtime
 from app.ai.ollama import OllamaClient
 from app.ai.orchestrator import DraftOrchestrator
 from app.ai.retrieval_adapter import OfficialRetrievalAdapter
@@ -29,10 +30,13 @@ class RagAgentRuntime:
     search: OfficialRetrievalAdapter
     orchestrator: DraftOrchestrator
     graph: Any
+    evidence_gate: AceGateRuntime | None = None
 
     def warmup(self) -> None:
-        """Load the query embedder before the first customer request."""
+        """Load the query embedder (and, unless ACE-Gate is OFF, its frozen model) before the first request."""
         self.search.warmup()
+        if self.evidence_gate is not None:
+            self.evidence_gate.warmup()
 
 
 def build_rag_agent_runtime(settings: Settings) -> RagAgentRuntime:
@@ -61,6 +65,8 @@ def build_rag_agent_runtime(settings: Settings) -> RagAgentRuntime:
             timeout_seconds=settings.ollama_timeout_seconds,
         )
     )
+    # ACE-Gate shares this embedder's BGE-M3 model; with the default OFF nothing is loaded.
+    evidence_gate = build_ace_gate_runtime(settings, embedder)
     graph = build_rag_agent_graph(
         search=search,
         orchestrator=orchestrator,
@@ -72,8 +78,9 @@ def build_rag_agent_runtime(settings: Settings) -> RagAgentRuntime:
             min_resolution_chars=settings.rag_voc_min_resolution_chars,
             collection=settings.chroma_voc_collection,
         ),
+        evidence_gate=evidence_gate,
     )
-    return RagAgentRuntime(search=search, orchestrator=orchestrator, graph=graph)
+    return RagAgentRuntime(search=search, orchestrator=orchestrator, graph=graph, evidence_gate=evidence_gate)
 
 
 def build_voc_reference_search(settings: Settings, embedder: BgeM3Embedder) -> VocReferenceSearch:

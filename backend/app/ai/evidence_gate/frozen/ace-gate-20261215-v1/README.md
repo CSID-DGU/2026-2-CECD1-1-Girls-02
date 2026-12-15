@@ -10,22 +10,21 @@
 | `ace-gate-config.json` | 연구 동결 원본(`data/evaluation/ace-gate/frozen/20261215-final-v1/`)과 바이트 단위로 같은 파일. sha256 `3897a8fa7979754db58bebb5f0e27d669a0d22f53c7819006c3279116f8ab252`. FEG-LR 가중치·표준화·이중 임계값, P3 위험 LR 가중치·특성 순서·t_call, SEV 설정, 결합 규칙 |
 | `manifest.json` | 공개 가능한 출처 정보: 해시, 버전, 모델 digest, 프롬프트 해시, IDF 재생성 검증값, 평가 요약 |
 
-## 로딩 (참조 구현)
+## 로딩
 
-```python
-from pathlib import Path
-from rag.evaluation.ace import frozen_gate as fg
-cfg = fg.load(Path("backend/app/ai/evidence_gate/frozen/ace-gate-20261215-v1"))   # status FROZEN 확인
-dec = fg.decide(cfg, units, M, ctx)   # 질문별 FEG 판정, CDC 근거, S-위험, P3 호출 여부
-```
+운영 서비스는 `app.ai.evidence_gate.runtime`이 시작 시 한 번 로딩한다(`frozen.load`).
 
-- `units`, `M`, `ctx`는 런타임 ECM 행(`lite_features` 경로)과 청크 사실(토큰 수, 제약 서명, dense 벡터)이다.
-- SEV 호출과 결합은 `app.ai.evidence_gate.sev`(`sev-v2`, E0)와 `integration.fuse`를 쓴다.
-- 로딩할 때 다음을 확인한다.
-  1. 설정 sha256이 위 값과 같은지
-  2. `PROMPTS["sev-v2"]`의 sha256이 manifest의 `sev.prompt_sha256`과 같은지
-  3. Ollama `gemma3:12b` digest가 manifest와 같은지
-  4. BGE-M3 revision이 manifest의 `multivector.encoder`와 같은지
+- 로딩할 때 다음을 확인하고, 하나라도 다르면 `FrozenModelError`를 낸다.
+  - 설정 sha256
+  - 스키마와 특성 순서
+  - 임계값 순서
+  - `sev-v2` 프롬프트 해시
+  - 모델 digest
+  - IDF 해시
+- Ollama 모델 digest는 첫 SEV 호출 전에 `/api/tags`로 확인한다.
+- 설정 방법: `docs/ace-gate/phase5-service-integration.md`의 `ACE_GATE_*` 항목을 본다.
+
+연구용 참조 구현은 `rag.evaluation.ace.frozen_gate`이다. 운영 경로는 이 구현에 의존하지 않는다.
 
 ## SV-1 IDF 표 (버전 관리하지 않음)
 

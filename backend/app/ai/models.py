@@ -31,6 +31,17 @@ class Evidence:
 
 
 @dataclass(frozen=True)
+class VerifiedConditionHints:
+    """Conditions the evidence verifier (SEV) reported for the official evidence it verified.
+
+    Machine-extracted hints, not policy: the answer step must find each one in the official evidence text.
+    """
+
+    source_ids: list[str]
+    conditions: list[str]
+
+
+@dataclass(frozen=True)
 class DraftRequest:
     inquiry_text: str
     official_evidence: list[Evidence] = field(default_factory=list)
@@ -40,6 +51,7 @@ class DraftRequest:
     is_safety_related: bool = False
     is_urgent: bool = False
     retrieval_failed: bool = False
+    condition_hints: VerifiedConditionHints | None = None
 
 
 @dataclass(frozen=True)

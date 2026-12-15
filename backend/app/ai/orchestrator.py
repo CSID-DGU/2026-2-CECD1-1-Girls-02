@@ -8,7 +8,13 @@ from app.ai.handoff import requires_franchise_handoff
 from app.ai.models import DraftAction, DraftRequest, DraftResult, GenerationEvent, GenerationStatus
 from app.ai.ollama import OllamaClient, OllamaError
 from app.ai.voc_fallback import unsupported_time_bound_facts
-from app.ai.prompting import PROMPT_VERSION, VOC_REFERENCE_PROMPT_VERSION, build_prompt, build_voc_reference_prompt
+from app.ai.prompting import (
+    PROMPT_VERSION,
+    VOC_REFERENCE_PROMPT_VERSION,
+    build_prompt,
+    build_voc_reference_prompt,
+    prompt_version_for,
+)
 
 _RISK_TERMS = ("응급", "긴급", "위험", "안전", "자해", "폭력", "사고")
 
@@ -28,20 +34,21 @@ class DraftOrchestrator:
     def create_draft(self, request: DraftRequest) -> DraftResult:
         official_ids = [item.source_id for item in request.official_evidence]
         voc_ids = [item.source_id for item in request.voc_references]
+        version = prompt_version_for(request)
         rule_reason = self._required_escalation_reason(request)
         if rule_reason:
-            return self._escalated(rule_reason, official_ids, voc_ids, GenerationStatus.RULE_ESCALATED, 0)
+            return self._escalated(rule_reason, official_ids, voc_ids, GenerationStatus.RULE_ESCALATED, 0, version)
         try:
             generation = self.client.generate_json(build_prompt(request))
         except OllamaError:
-            return self._escalated("AI 응답 생성에 실패하여 담당자 검토가 필요합니다.", official_ids, voc_ids, GenerationStatus.MODEL_ERROR, 0)
+            return self._escalated("AI 응답 생성에 실패하여 담당자 검토가 필요합니다.", official_ids, voc_ids, GenerationStatus.MODEL_ERROR, 0, version)
         try:
             output = self._validate_model_output(
                 generation.text, set(official_ids), [item.title for item in request.official_evidence]
             )
         except ValueError:
-            return self._escalated("AI 응답이 안전 형식 검증을 통과하지 않아 담당자 검토가 필요합니다.", official_ids, voc_ids, GenerationStatus.INVALID_MODEL_OUTPUT, generation.latency_ms)
-        return DraftResult(output.action, output.draft_text, output.escalation_reason, output.cited_source_ids, self._event(official_ids, voc_ids, generation.latency_ms, GenerationStatus.COMPLETED))
+            return self._escalated("AI 응답이 안전 형식 검증을 통과하지 않아 담당자 검토가 필요합니다.", official_ids, voc_ids, GenerationStatus.INVALID_MODEL_OUTPUT, generation.latency_ms, version)
+        return DraftResult(output.action, output.draft_text, output.escalation_reason, output.cited_source_ids, self._event(official_ids, voc_ids, generation.latency_ms, GenerationStatus.COMPLETED, version))
 
     def create_reference_draft(self, request: DraftRequest) -> DraftResult:
         """Agent-reviewed draft from VOC references after the official gate found nothing.
