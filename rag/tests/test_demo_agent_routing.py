@@ -24,10 +24,7 @@ class DemoAgentRoutingTest(unittest.TestCase):
         return result.stdout
 
     def test_questions_follow_existing_rules_without_classification(self):
-        for question in (
-            "갈릭디핑소스는 몇 개 주나요?",
-            "피자를 먹고 배가 아파요.",
-        ):
+        for question in ("갈릭디핑소스는 몇 개 주나요?",):
             with self.subTest(question=question):
                 output = self.run_demo(question)
                 # Classification records the pipeline start timestamp but does
@@ -35,6 +32,15 @@ class DemoAgentRoutingTest(unittest.TestCase):
                 self.assertIn("State 변경: ['pipeline_started_at']", output)
                 self.assertIn("선택된 경로: retrieve", output)
                 self.assertIn("검색 실제 호출: NO", output)
+
+    def test_health_symptom_is_handed_off_by_the_food_safety_guardrail(self):
+        # c2ffd71 made health symptoms ("배가 아파요") a pre-retrieval handoff; this question
+        # used to be an ordinary retrieve example only because the pattern missed "아파".
+        output = self.run_demo("피자를 먹고 배가 아파요.")
+        self.assertIn("State 변경: ['pipeline_started_at']", output)
+        self.assertIn("선택된 경로: handoff", output)
+        self.assertIn("FOOD_SAFETY_INCIDENT", output)
+        self.assertIn("검색 실제 호출: NO", output)
 
     def test_existing_text_guardrail_bypasses_requested_retrieval(self):
         output = self.run_demo("주문 상태를 알려주세요.", "--with-retrieval")

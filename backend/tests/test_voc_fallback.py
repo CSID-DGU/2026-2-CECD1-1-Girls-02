@@ -310,10 +310,21 @@ def test_official_only_draft_still_requires_official_evidence():
 
 
 @needs_langgraph
-def test_health_or_foreign_object_complaint_never_reaches_voc_even_if_guardrail_misses_it():
+def test_health_or_foreign_object_complaint_never_reaches_voc_even_if_guardrail_misses_it(monkeypatch):
+    import app.ai.agent as agent_module
+    from app.ai.guardrails import InputGuardrailDecision
+
+    # The input guardrail now catches this text first (main c2ffd71).
     voc = VocSearch([voc_hit()])
     state, ollama = run("피자 먹고 배탈이 났어요", official=OfficialSearch(), voc=voc)
+    assert voc.calls == 0 and ollama.prompts == []
+    assert state["result"].action is DraftAction.ESCALATE
+    assert state["retrieval_trace"]["voc_fallback"]["reason"] == "rule_or_safety_handoff"
 
+    # Simulate a guardrail miss: the VOC safety precheck is still the second line of defence.
+    monkeypatch.setattr(agent_module, "evaluate_input_guardrail", lambda _text: InputGuardrailDecision(False))
+    voc = VocSearch([voc_hit()])
+    state, ollama = run("피자 먹고 배탈이 났어요", official=OfficialSearch(), voc=voc)
     assert voc.calls == 0 and ollama.prompts == []
     assert state["result"].action is DraftAction.ESCALATE
     assert state["retrieval_trace"]["voc_fallback"]["reason"] == "voc_safety_precheck"

@@ -121,7 +121,9 @@ class AgentGraphTests(unittest.TestCase):
         pending = RetrievedChunk(official.chunk_id + "-pending", official.text, official.score, {**official.metadata, "review_status": "PENDING_REVIEW"})
         search = FakeSearch([voc, pending])
         client = FakeOllama("not used")
-        result = self._graph(search, client).invoke({"inquiry_text": "멤버십 혜택이 궁금해요."})
+        # After the one allowed clarification (main 060adcf) the insufficient path hands off;
+        # the first turn is covered by test_first_turn_without_official_evidence_clarifies_without_model.
+        result = self._graph(search, client).invoke({"inquiry_text": "멤버십 혜택이 궁금해요.", "clarification_count": 1})
 
         self.assertIs(result["result"].action, DraftAction.ESCALATE)
         self.assertIs(result["result"].event.status, GenerationStatus.RULE_ESCALATED)
@@ -138,12 +140,30 @@ class AgentGraphTests(unittest.TestCase):
         search = FakeSearch([unrelated])
         client = FakeOllama("not used")
 
-        result = self._graph(search, client).invoke({"inquiry_text": "멤버십 혜택이 궁금해요."})
+        result = self._graph(search, client).invoke({"inquiry_text": "멤버십 혜택이 궁금해요.", "clarification_count": 1})
 
         self.assertIs(result["result"].action, DraftAction.ESCALATE)
         self.assertIs(result["result"].event.status, GenerationStatus.RULE_ESCALATED)
         self.assertEqual(result["context"].official_evidence, [])
         self.assertEqual(client.calls, 0)
+
+    def test_first_turn_without_official_evidence_clarifies_without_model(self):
+        official = _official_hit()
+        voc = RetrievedChunk(official.chunk_id, official.text, official.score, {**official.metadata, "knowledge_scope": "voc"})
+        unrelated = RetrievedChunk(
+            "product-1", "핫소스와 파마산 치즈 제공 기준입니다.", 0.95,
+            {**official.metadata, "source_id": "faq:product-1", "category": "PRODUCT"},
+        )
+        for hits in ([voc], [unrelated]):
+            search = FakeSearch(hits)
+            client = FakeOllama("not used")
+            result = self._graph(search, client).invoke({"inquiry_text": "멤버십 혜택이 궁금해요."})
+
+            self.assertEqual(result["intent"], "MEMBERSHIP_POLICY")
+            self.assertTrue(result["clarification_question"])
+            self.assertNotIn("result", result)
+            self.assertEqual(result["context"].official_evidence, [])
+            self.assertEqual(client.calls, 0)
 
     def test_category_gate_keeps_matching_evidence_and_removes_unrelated_official_hit(self):
         matching = _official_hit()

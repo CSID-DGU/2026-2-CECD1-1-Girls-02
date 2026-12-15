@@ -120,6 +120,19 @@ def _hit_trace(hit: RetrievedChunk) -> dict[str, Any]:
     }
 
 
+def route_after_official_retrieval(state: AgentState) -> str:
+    """Route after the official evidence decision (A2 or ACE-Gate); pure, so the admin inspector reuses it."""
+    if state["context"].official_evidence:
+        return "generate"
+    if not state.get("retrieval_failed") and state.get("request_purpose") == AGENT_DRAFT_PURPOSE:
+        return "voc_fallback"
+    if not state.get("retrieval_failed") and clarification_for(
+        state["inquiry_text"], clarification_count=state.get("clarification_count", 0)
+    ):
+        return "clarify"
+    return "handoff"
+
+
 def _gate_summary(trace: dict[str, Any], effective: str) -> dict[str, Any]:
     """IDs, states and timings for the request trace (the full gate trace is logged separately)."""
     sev = trace.get("sev") or {}
@@ -277,16 +290,7 @@ def build_rag_agent_graph(
             "context_latency_ms": round((perf_counter() - context_started) * 1000),
         }
 
-    def route_after_retrieve(state: AgentState) -> str:
-        if state["context"].official_evidence:
-            return "generate"
-        if not state.get("retrieval_failed") and state.get("request_purpose") == AGENT_DRAFT_PURPOSE:
-            return "voc_fallback"
-        if not state.get("retrieval_failed") and clarification_for(
-            state["inquiry_text"], clarification_count=state.get("clarification_count", 0)
-        ):
-            return "clarify"
-        return "handoff"
+    route_after_retrieve = route_after_official_retrieval
 
     def clarify(state: AgentState) -> dict[str, object]:
         request = clarification_for(state["inquiry_text"], clarification_count=state.get("clarification_count", 0))

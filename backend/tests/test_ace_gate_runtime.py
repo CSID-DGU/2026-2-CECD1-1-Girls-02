@@ -320,7 +320,10 @@ class StubGate:
 def run_graph(query, *, runtime=None, search=None, voc=None, purpose=None, **flags):
     ollama, search, voc = Ollama(), search or Search(), voc or Voc()
     graph = build_rag_agent_graph(search=search, orchestrator=DraftOrchestrator(ollama), voc_search=voc, evidence_gate=runtime)
-    state = {"inquiry_text": query, **flags}
+    # Q is a coupon question, so on a first chat turn without official evidence the Agent now asks one clarification
+    # (main 060adcf).  These mode tests cover the turn after it (answer / handoff / VOC); TestClarifyCompatibility
+    # covers the first turn.
+    state = {"inquiry_text": query, "clarification_count": 1, **flags}
     if purpose:
         state["request_purpose"] = purpose
     return graph.invoke(state), ollama, search, voc
@@ -440,6 +443,73 @@ class TestAgentModes:
         g = state["retrieval_trace"]["ace_gate"]
         assert g["final"] == "UNCERTAIN" and g["sev_error"].startswith("sev_server_unreachable") and g["effective"] == "ACE_GATE"
         assert state["result"].action is DraftAction.ESCALATE
+
+
+@needs_langgraph
+class TestClarifyCompatibility:
+    """main's one-turn clarification (060adcf) with ACE-Gate OFF / SHADOW / ACTIVE on a first chat turn."""
+
+    @staticmethod
+    def first_turn(**kw):
+        return run_graph(Q, clarification_count=0, **kw)
+
+    @staticmethod
+    def assert_clarified(state, ollama, voc):
+        assert state["clarification_question"] and state["intent"] == "COUPON_POLICY"
+        assert "result" not in state and ollama.prompts == [] and voc.calls == 0
+        assert not state["context"].official_evidence
+
+    @pytest.mark.parametrize("mode", ["OFF", "SHADOW"])
+    def test_off_and_shadow_keep_the_a2_clarify_path(self, mode):
+        base, o1, _, v1 = self.first_turn()
+        self.assert_clarified(base, o1, v1)
+        runtime = rt(mode, StubGate(decision="SUFFICIENT"))
+        state, o2, _, v2 = self.first_turn(runtime=runtime)
+        runtime.drain()
+        self.assert_clarified(state, o2, v2)
+        assert state["clarification_question"] == base["clarification_question"]
+        assert state["ace_gate"]["mode"] == mode
+
+    @pytest.mark.parametrize("decision", ["UNCERTAIN", "INSUFFICIENT"])
+    def test_active_not_sufficient_customer_first_turn_clarifies_without_voc(self, decision):
+        state, ollama, search, voc = self.first_turn(runtime=rt("ACTIVE", StubGate(decision=decision)))
+        self.assert_clarified(state, ollama, voc)
+        assert search.calls == 1 and state["ace_gate"]["final"] == decision
+        assert state["answerability_reason"] == f"ace_gate_{decision.lower()}"
+
+    def test_active_sufficient_answers_instead_of_clarifying(self):
+        state, ollama, *_ = self.first_turn(runtime=rt("ACTIVE", StubGate(evidence=("c2",))))
+        assert "clarification_question" not in state and "result" in state and len(ollama.prompts) == 1  # generate node ran (draft validity is not under test)
+
+    def test_active_sev_offline_never_becomes_sufficient_on_the_first_turn(self, model):
+        client = FakeSevClient(info={"available": None, "error": "connection_error"})
+        runtime = rt("ACTIVE", AceGate(model, FakeFeatures({Q: UNC}), guard(model, client)))
+        state, ollama, _, voc = self.first_turn(runtime=runtime)
+        assert state["ace_gate"]["final"] == "UNCERTAIN"
+        self.assert_clarified(state, ollama, voc)
+
+    def test_agent_draft_keeps_the_voc_fallback_instead_of_clarifying(self):
+        state, _, _, voc = self.first_turn(runtime=rt("ACTIVE", StubGate(decision="INSUFFICIENT")), purpose=AGENT_DRAFT_PURPOSE)
+        assert "clarification_question" not in state and voc.calls == 1 and state["voc_fallback"]["executed"] is True
+
+    def test_retrieval_outage_hands_off_instead_of_clarifying(self):
+        stub = StubGate()
+        state, ollama, _, voc = self.first_turn(runtime=rt("ACTIVE", stub), search=Search(error=True))
+        assert stub.calls == [] and voc.calls == 0 and ollama.prompts == []
+        assert "clarification_question" not in state and state["result"].action is DraftAction.ESCALATE
+
+    def test_safety_request_is_handed_off_before_the_gate_and_clarify(self):
+        stub = StubGate()
+        state, *_ = self.first_turn(runtime=rt("ACTIVE", stub), is_safety_related=True)
+        assert stub.calls == [] and "clarification_question" not in state
+        assert state["result"].action is DraftAction.ESCALATE
+
+    def test_gate_failure_falls_back_to_the_a2_clarify_path(self):
+        base, *_ = self.first_turn()
+        state, o2, _, voc = self.first_turn(runtime=rt("ACTIVE", StubGate(fail=True)))
+        assert state["ace_gate"]["effective"] == "A2_FALLBACK"
+        self.assert_clarified(state, o2, voc)
+        assert state["clarification_question"] == base["clarification_question"]
 
 
 # ---------------------------------------------------------------- Phase 6: SEV condition hints to the answer step

@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     ace_gate_sev_queue_timeout_seconds: float = 5.0
     ace_gate_shadow_max_pending: int = 4
     ace_gate_shadow_sev_enabled: bool = True
+    # Admin Decision Inspector (POST /api/v1/admin/ace-gate/analyze): off by default and, when on, it requires
+    # the X-Admin-Token header to match this secret.  It never changes ace_gate_mode for customer/agent traffic.
+    ace_gate_inspector_enabled: bool = False
+    ace_gate_inspector_admin_token: str | None = None
     database_url: str | None = None
     default_brand_code: str = "brand_a"
     cors_origins: str = "http://localhost:5173"
