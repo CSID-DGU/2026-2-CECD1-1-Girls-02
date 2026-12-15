@@ -229,9 +229,12 @@ def _priority(policy: str, d: str, f: Mapping[str, float], risk_s: float, risk_i
     return None
 
 
-def evaluate(cache_path: Path, gt_path: Path, phase3b: Path, sev_results: Path, out: Path, seeds: int = REPEATS) -> dict[str, Any]:
+def evaluate(cache_path: Path, gt_path: Path, phase3b: Path, sev_results: Path, out: Path, seeds: int = REPEATS,
+             decide=None, hooks: dict[str, Any] | None = None, lite: "Lite | None" = None) -> dict[str, Any]:
+    """``decide(seed)`` may replace ``lite.decisions_all`` (Phase 4: inner out-of-fold decisions for training questions;
+    per-question entries may then carry their own thresholds).  ``hooks`` collects fold rows / per-question results."""
     integ = _integ()
-    lite = Lite(cache_path, gt_path, phase3b)
+    lite = lite or Lite(cache_path, gt_path, phase3b)
     items, units, gate = lite.items, lite.units, lite.gate
     store = SevStore(sev_results)
     missing = [i["id"] for i in items if store.get(i["id"]) is None]
@@ -253,7 +256,7 @@ def evaluate(cache_path: Path, gt_path: Path, phase3b: Path, sev_results: Path, 
         leakage["variant_groups_split_across_folds"].append(
             sum(len({fold_of[q] for q in g}) > 1 for g in groups.values() if len(g) > 1))
         f_arr = np.array([fold_of[i["id"]] for i in items])
-        dec_all = lite.decisions_all(seed)
+        dec_all = (decide or lite.decisions_all)(seed)
         rng = random.Random(seed)
         # per fold: features of all questions, risk models fitted on training questions
         test_rows: dict[str, dict[str, Any]] = {}
@@ -261,8 +264,8 @@ def evaluate(cache_path: Path, gt_path: Path, phase3b: Path, sev_results: Path, 
         for k, blob in dec_all.items():
             feats = {}
             for a, (i, u) in enumerate(zip(items, units, strict=True)):
-                res, sel = blob["per"][u.id]
-                feats[u.id] = (runtime_features(u, res, blob["th"]), res, sel)
+                res, sel, *th_q = blob["per"][u.id]
+                feats[u.id] = (runtime_features(u, res, th_q[0] if th_q else blob["th"]), res, sel)
             train = [i for i in items if fold_of[i["id"]] != k]
             leakage["risk_train_test_overlap"] += sum(fold_of[i["id"]] == k for i in train)
             X = lambda qs: np.array([[feats[q][0][n] for n in FEATURES] for q in qs]) if qs else np.zeros((0, len(FEATURES)))  # noqa: E731
@@ -294,6 +297,8 @@ def evaluate(cache_path: Path, gt_path: Path, phase3b: Path, sev_results: Path, 
                     thr[(p, b)] = pr[extra - 1][0] if 0 < extra <= len(pr) else (math.inf if extra == 0 else -math.inf)
             thr[("P2", "native0")] = -0.0  # P2 native: SUFFICIENT with margin_high <= 0.05 (fixed, documented)
             thr_by_fold[k] = thr
+            if hooks is not None:
+                hooks.setdefault("rows", {})[(seed, k)] = rows
             for q in all_q:
                 if fold_of[q] == k:
                     test_rows[q] = rows[q]
@@ -302,6 +307,8 @@ def evaluate(cache_path: Path, gt_path: Path, phase3b: Path, sev_results: Path, 
             calls = {i["id"] for i in items if _call(p, b, test_rows[i["id"]], thr_by_fold[test_rows[i["id"]]["fold"]], integ, rng)}
             per_q = _fused(items, test_rows, calls, store, integ)
             acc[name].append(_summ(items, per_q))
+            if hooks is not None and name in hooks.get("capture", ()):
+                hooks.setdefault("perq", {})[(seed, name)] = per_q
             if name in FOCUS:
                 perq_all[name].append({q: _oc(items[idx[q]], v["docs"]) for q, v in per_q.items()})
                 # offline control: same number of non-UNCERTAIN calls per fold, chosen at random (oracle count)

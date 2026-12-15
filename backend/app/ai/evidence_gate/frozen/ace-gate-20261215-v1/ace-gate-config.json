@@ -1,0 +1,147 @@
+{
+ "schema": "ace-gate-frozen-config-0.1",
+ "status": "FROZEN",
+ "data": {
+  "split": "dev",
+  "questions": 143,
+  "groups": 112,
+  "gt": "gt_v2_dev.jsonl",
+  "dense_cache": "dense-cache.jsonl"
+ },
+ "retrieval": {
+  "kb": "official FAQ / policy documents (Phase 3 dense cache)",
+  "top_k": 5,
+  "embedding": "BAAI/bge-m3 (dense + multi-vector)"
+ },
+ "feg": {
+  "model": "FEG-LR",
+  "features": [
+   "mv",
+   "sv1"
+  ],
+  "weights": [
+   -1.0049014233927975,
+   2.657399901166178
+  ],
+  "bias": -2.2187388226067783,
+  "means": [
+   0.5381385425587634,
+   0.5137278341802944
+  ],
+  "scales": [
+   0.0984654068388251,
+   0.10641290194070283
+  ],
+  "C": 1.0,
+  "version": "ace-feg-lite-0.1",
+  "t_low": 0.13804654945903955,
+  "t_high": 0.2060401754030326,
+  "far_auto": 0.15,
+  "threshold_rule": "t_low: MV adoption-max rule on Dev; t_high: lowest candidate with Dev auto FAR <= far_auto",
+  "train_auto_adoption_frr_far": [
+   0.8202247191011236,
+   0.16091954022988506,
+   0.14814814814814814
+  ]
+ },
+ "cdc": {
+  "dedupe": true,
+  "near_duplicate": 0.95
+ },
+ "sev": {
+  "prompt_version": "sev-v2",
+  "evidence_mode": "E0 (official Top-5)",
+  "model": {
+   "name": "gemma3:12b",
+   "digest": "b92b218582c521ba287f38f1d6057dcd3c6cbff036f13cac97b5d861f5e58ec3",
+   "options": {
+    "endpoint": "/api/generate",
+    "format": "json",
+    "think": false,
+    "temperature": 0,
+    "stream": false,
+    "timeout_seconds": 90.0,
+    "max_attempts": 1,
+    "concurrency": 1
+   }
+  },
+  "policy": "P3@0.2",
+  "risk_features": [
+   "top",
+   "margin_high",
+   "margin_low",
+   "gap12",
+   "n_accepted",
+   "n_docs_accepted",
+   "mv_top",
+   "sv1_top",
+   "mv_sv1_diff",
+   "value_missing_top",
+   "faq_gap_top",
+   "n_constraints",
+   "dense_top"
+  ],
+  "risk_weights": [
+   -0.02847010467076814,
+   0.8354370105218658,
+   -0.24869947807751974,
+   -1.2410934000358331,
+   -0.26019261127867593,
+   -0.4366458920107307,
+   -0.10697939552118854,
+   -0.42505939164313683,
+   1.3659116055760894,
+   -0.43362026351698635,
+   -1.1563046072748544,
+   0.1270572231882053,
+   -1.0531723428121893
+  ],
+  "risk_bias": -2.1518406786093704,
+  "risk_means": [
+   0.561393483293008,
+   0.32324637839652975,
+   0.42124740052294685,
+   0.23941224261948135,
+   3.289473684210526,
+   3.223684210526316,
+   0.6825809439546183,
+   0.6753858809896005,
+   0.012283639677769192,
+   0.013157894736842105,
+   -0.0411064907124168,
+   0.2631578947368421,
+   0.6910037605109771
+  ],
+  "risk_scales": [
+   0.20628799696414846,
+   0.20022662056418952,
+   0.20758068838250487,
+   0.20323888917148486,
+   1.5459266466025807,
+   1.4920727741752087,
+   0.063704329635432,
+   0.06965008194354913,
+   0.008935012087393114,
+   0.11395071102426839,
+   0.04632901967223509,
+   0.5223535063494524,
+   0.06560205539277802
+  ],
+  "risk_target": "FEG SUFFICIENT whose auto answer does not adopt a relevant document",
+  "call_rule": "UNCERTAIN (with official evidence) always; SUFFICIENT if S-risk >= t_call; INSUFFICIENT never",
+  "t_call": 0.8000857812579547,
+  "dev_oof_counts": {
+   "uncertain": 20,
+   "sufficient": 76,
+   "sufficient_called_at_t_call": 9
+  }
+ },
+ "fusion": {
+  "no_call": "FEG decision and CDC evidence",
+  "sev_SUFFICIENT": "SUFFICIENT only with quote-verified evidence inside the sent set, else UNCERTAIN",
+  "sev_INSUFFICIENT": "INSUFFICIENT",
+  "sev_UNCERTAIN_or_INVALID": "UNCERTAIN (hold)",
+  "transport_error_or_timeout": "UNCERTAIN (hold); no retry",
+  "server_unavailable": "UNCERTAIN for calls that were required (fail-safe)"
+ }
+}

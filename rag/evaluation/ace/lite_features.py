@@ -78,8 +78,10 @@ def units_of(items, cf_rows, xdoc_rows) -> list[dict[str, Any]]:
     return units
 
 
-def build(cache_path: Path, gt_path: Path, labels: Path, scope_run: Path, xdoc_path: Path, out: Path, device: str = "cpu") -> dict[str, Any]:
-    if "test" in gt_path.name.lower() or "test" in cache_path.name.lower():
+def build(cache_path: Path, gt_path: Path, labels: Path | None, scope_run: Path, xdoc_path: Path | None, out: Path, device: str = "cpu",
+          frozen_test: bool = False) -> dict[str, Any]:
+    """``frozen_test`` (Phase 4 Part 2 only, after the freeze): same feature code on a held-out cache, no CF / xdoc units."""
+    if not frozen_test and ("test" in gt_path.name.lower() or "test" in cache_path.name.lower()):
         raise SystemExit("Phase 3-B is Dev only")
     from rag.app.semantic.multivector import (
         DocumentVectorCache,
@@ -94,8 +96,8 @@ def build(cache_path: Path, gt_path: Path, labels: Path, scope_run: Path, xdoc_p
     gt_ids = {r["id"] for r in read_jsonl(gt_path)}
     if {i["id"] for i in items} - gt_ids:
         raise SystemExit("cache contains ids outside the given GT split")
-    cf_rows = _labels(labels, "counterfactual_dev.jsonl")
-    xdoc_rows = read_jsonl(xdoc_path)
+    cf_rows = _labels(labels, "counterfactual_dev.jsonl") if labels else []
+    xdoc_rows = read_jsonl(xdoc_path) if xdoc_path else []
     units = units_of(items, cf_rows, xdoc_rows)
 
     enc = MultiVectorEncoder(device=device)
