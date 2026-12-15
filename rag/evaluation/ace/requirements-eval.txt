@@ -1,0 +1,6 @@
+# ACE-Gate 오프라인 평가 전용 추가 의존성 (운영 런타임에는 필요 없음).
+# 기본 의존성은 rag/requirements.txt를 먼저 설치한다.
+# 버전은 Phase 3 실험 환경(.venv-rag, Python 3.14)에서 사용한 값이다.
+scikit-learn==1.9.1   # FEG-LR, P3/P4 위험 LR
+psutil==7.2.2         # matcher / scope 벤치마크의 메모리 측정
+numpy==2.5.5

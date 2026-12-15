@@ -1,0 +1,135 @@
+{
+ "schema": "ace-gate-deploy-manifest-0.1",
+ "algorithm": "ACE-Gate Lite (FEG-LR(MV+SV1) + CDC) + sev-v2 + P3@0.2 + E0",
+ "frozen_at": "2026-12-15T02:29:03+00:00",
+ "random_seed": 20261215,
+ "approval": "user approval 2026-12-15 (Phase 4 Part 2)",
+ "config": {
+  "file": "ace-gate-config.json",
+  "sha256": "3897a8fa7979754db58bebb5f0e27d669a0d22f53c7819006c3279116f8ab252"
+ },
+ "research_freeze_manifest_sha256": "8fe038068a32a480729a6c5fd27a53971579a548336f0d1ca6c11d44ccadb574",
+ "test_or_blind_read_before_freeze": false,
+ "training_data_sha256": {
+  "gt_dev": "06cf63d6880a7e1e30a4baca9bf82e7b37a6748277e402d29b0f340519c70b94",
+  "dense_cache": "d285ed15a81fde8b2081428e94914d9164179de3fb1d3d407e7bf6bb667016ae",
+  "ecm_dev": "5fd85d40414c7c655859975cf18554ca4b99aeb83def4b3b21cae983e55afab9",
+  "chunks_json": "04b10a66a7cd34b54432852c75b42b8f8cfc929fe1ae63c5a1c2e38716b516f2",
+  "chunk_dense_npy": "75aab25728cac0bad1ef8afb22fc6a7bb6803816b19b6fbcc9e1280d8d23239d",
+  "question_groups": "21006dc264dee40961b0ce8f3558bf61fa3dacc3b552a495484b370e3d3addcb",
+  "questions": 143,
+  "groups": 112
+ },
+ "kb_sha256": {
+  "official_texts_jsonl": "ec0a7500ea2cf526da789c87e07f2297d5df197280376fba338d1fd44e954e08",
+  "official_document_ids_txt": "eafca82d248a4b905f66d6cb2a45b7cb02c4f58fc01f0c031e0d73525629c420"
+ },
+ "kb_collection": "brand_a_official_knowledge",
+ "retrieval": {
+  "embedding_model": "BAAI/bge-m3",
+  "official_filter": "experiment_r3.FILTER (official access filter)",
+  "candidates": "experiment_r3.CANDIDATES",
+  "top_k": 5
+ },
+ "multivector": {
+  "encoder": "bge-m3@5617a9f61b028005a4858fdac845db406aefb181",
+  "ecm_versions": {
+   "encoder": "bge-m3@5617a9f61b028005a4858fdac845db406aefb181",
+   "idf": "ace-idf-0.1",
+   "ecm": "ace-ecm-lite-0.1",
+   "features": "ace-lite-features-0.1"
+  }
+ },
+ "sv1": {
+  "scope_config": {
+   "token_threshold": 0.5,
+   "top_k": 3,
+   "oov_policy": "formula"
+  },
+  "idf": {
+   "not_versioned": "derived from KB text (document frequencies); rebuild with scope_benchmark idf --kb official_texts.jsonl",
+   "idf_json_sha256_at_freeze": "021f9755c3ec59470787ecf587f8071ebf7f34f5ee16b3df5c460bbdf7e15d23",
+   "corpus_sha256": "b620356c89f6c041e98bc2a47b21b417d00f758b795e343032f2b1dd8950ca37",
+   "df_canonical_sha256": "9a196612275a2af733a492db603eb5f1bc95d752c3965e54887b65c13be8bd59",
+   "document_count": 103,
+   "tokenizer_id": "BAAI/bge-m3",
+   "tokenizer_revision": "5617a9f61b028005a4858fdac845db406aefb181",
+   "formula": "log((N + 1) / (df + 1)) + 1",
+   "excluded_token_ids": [
+    0,
+    1,
+    2,
+    3,
+    250001
+   ],
+   "check": "rebuilt table must have the same corpus_sha256 and df_canonical_sha256 (created_at differs)"
+  }
+ },
+ "sev": {
+  "prompt_version": "sev-v2",
+  "prompt_sha256": "c0179af623de7ecd3164541a1425abd4546e921c0b87ccb6785f0179dd7abff6",
+  "model": "gemma3:12b",
+  "digest": "b92b218582c521ba287f38f1d6057dcd3c6cbff036f13cac97b5d861f5e58ec3",
+  "options": {
+   "endpoint": "/api/generate",
+   "format": "json",
+   "think": false,
+   "temperature": 0,
+   "stream": false,
+   "timeout_seconds": 90.0,
+   "max_attempts": 1,
+   "concurrency": 1
+  },
+  "evidence_composer": "E0: official Top-5 kept by build_official_context"
+ },
+ "code_at_freeze": {
+  "git_head": "678f17ee1d2e26e905d5a25d75ce3cbf58db74f5",
+  "sha256": {
+   "backend/app/ai/evidence_gate/feg.py": "094b7192e887f99d91448f78f10084f4178d233cfb80364df9305d024637d42c",
+   "backend/app/ai/evidence_gate/cdc.py": "a112e5c2eac0ce31fff1d73801aa42701bc063e909f024ef2c808a201ebf97e7",
+   "backend/app/ai/evidence_gate/ecm.py": "9af65d290d9a91ea6ced0d2d4d68fe5e8812d8e7c2700853bdda7e5367412e2b",
+   "backend/app/ai/evidence_gate/scope/validator.py": "a1add66500ebff4a73b726a2fc5ad0ce652d75ad2b9e48cb644d8e2f4294040d",
+   "backend/app/ai/evidence_gate/scope/idf.py": "b13b191dc3d0b782c7ac80d39b7b869207a05aad1734ac48dd6b25229d31819d",
+   "backend/app/ai/evidence_gate/sev/prompt.py": "aeda2af8e4c3b1672210577362b8ed2329a1b48c2c5350abff42df722ff7027e",
+   "backend/app/ai/evidence_gate/sev/response_validation.py": "5c9cb3a84eb2a808fa1e5f9b6f7d9d7aafc73aec6696bc9d1536586dd9a58e3a",
+   "backend/app/ai/evidence_gate/sev/verifier.py": "10c8fbb41cabde14e3369da8e6567d073aef121748bd746b07bcd392dfa2430b",
+   "backend/app/ai/evidence_gate/sev/client.py": "9917caa9b5ac2c8a81d313ede914caa7e7dfdb6a12571197ff0d2662d910417a",
+   "backend/app/ai/evidence_gate/sev/integration.py": "3b611de39a8bc7b9a89c2e5087eae4ceaedb80b48bf30aba759d441118bc9661",
+   "backend/app/ai/context.py": "ed558eeb928698dc77f1dbb10e907d6f84794cb8ee6ec434d1aeaf28a41f7416",
+   "rag/app/semantic/multivector.py": "2e6633a22628783329e6e515aaf121851416277f5bf60952080c0a2b0af72233",
+   "rag/evaluation/ace/lite_features.py": "644a1c0c72f029054a35f6313fa9da622570576d93b4528481deee2547356f77",
+   "rag/evaluation/ace/lite_benchmark.py": "6ffaf271226022033484a9eb957ea377dd7288b707155f6943da25f323ea4d3b",
+   "rag/evaluation/ace/sev_integration.py": "c221f80a1968274a0159fb13c0746f7189545edbc8912783ec60cc057338afaf",
+   "rag/evaluation/ace/group_cv.py": "ce748cfc1ff04c94cb4f3b71f47b7cde9cc48ac068db6bd85f490862d3aca3fe",
+   "rag/evaluation/ace/freeze_prep.py": "260b2c7cb3437389ee27a700335c45c694082e658b2583f2696f85999241c6b3",
+   "rag/evaluation/ace/frozen_gate.py": "615249052a43d029be0020e098a916e56db05e02cd87ac58753b244fcf61fdd3",
+   "rag/evaluation/experiment_r3.py": "4d5f85f6fb5f005d05403b15032eacddf89d148a67b6f3efff2c3bbd4f40e28e"
+  }
+ },
+ "evaluation": {
+  "dev_group_cv": {
+   "adoption": 0.83,
+   "frr": 0.151,
+   "far": 0.091,
+   "call_rate": 0.209
+  },
+  "test_95": {
+   "adoption": 0.831,
+   "frr": 0.109,
+   "far": 0.028,
+   "call_rate": 0.084
+  },
+  "not_done": [
+   "blind evaluation",
+   "answer-quality evaluation in the live service"
+  ]
+ },
+ "excluded_from_git": [
+  "GT / labels / Dev decisions (dev-decisions.jsonl)",
+  "dense / ECM / SEV caches",
+  "idf.json (KB-derived)",
+  "document vectors",
+  "base LLM and embedding weights",
+  ".env / hosts"
+ ]
+}
