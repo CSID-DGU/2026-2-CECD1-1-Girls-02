@@ -29,6 +29,18 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen3:8b"
     ollama_timeout_seconds: float = 20.0
+    # ACE-Gate (Phase 5).  OFF keeps the A2 path unchanged; SHADOW logs a comparison; ACTIVE applies it.
+    ace_gate_mode: str = "OFF"
+    ace_gate_frozen_dir: str = str(REPOSITORY_ROOT / "backend/app/ai/evidence_gate/frozen/ace-gate-20261215-v1")
+    ace_gate_idf_path: str | None = None          # KB-derived SV-1 IDF table, installed outside Git
+    ace_gate_doc_cache_path: str | None = None    # optional precomputed multi-vector document cache (.npz)
+    ace_gate_on_error: str = "a2"                 # gate init / feature failure: a2 (recorded A2_FALLBACK) or hold
+    ace_gate_sev_base_url: str | None = None      # defaults to ollama_base_url
+    ace_gate_sev_timeout_seconds: float = 30.0
+    ace_gate_sev_max_concurrency: int = 1
+    ace_gate_sev_queue_timeout_seconds: float = 5.0
+    ace_gate_shadow_max_pending: int = 4
+    ace_gate_shadow_sev_enabled: bool = True
     database_url: str | None = None
     default_brand_code: str = "brand_a"
     cors_origins: str = "http://localhost:5173"
