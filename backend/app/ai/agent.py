@@ -24,7 +24,7 @@ from app.ai.context import ContextBuildResult, RetrievedChunk, build_official_co
 from app.ai.evidence_gate.runtime.service import AceGateRuntime, GateMode
 from app.ai.guardrails import evaluate_input_guardrail
 from app.ai.handoff import requires_franchise_handoff
-from app.ai.models import DraftRequest, DraftResult, Evidence
+from app.ai.models import DraftRequest, DraftResult, Evidence, VerifiedConditionHints
 from app.ai.orchestrator import DraftOrchestrator
 from app.ai.retrieval_adapter import OfficialRetrievalUnavailable
 from app.ai.voc_fallback import (
@@ -75,6 +75,7 @@ class AgentState(TypedDict, total=False):
     voc_retrieval_latency_ms: int
     retrieval_trace: dict[str, Any]
     ace_gate: dict[str, Any]
+    condition_hints: VerifiedConditionHints
     result: DraftResult
 
 
@@ -100,6 +101,8 @@ def _request_from_state(
         is_safety_related=state.get("is_safety_related", False),
         is_urgent=state.get("is_urgent", False),
         retrieval_failed=state.get("retrieval_failed", False),
+        # Only an ACE-Gate ACTIVE request whose official evidence SEV verified carries hints, and only with that evidence.
+        condition_hints=state.get("condition_hints") if context is not None and context.official_evidence else None,
     )
 
 
@@ -231,14 +234,19 @@ def build_rag_agent_graph(
             gate_summary.update(_gate_summary(active.trace, active.effective))
             if active.outcome is not None or active.effective == "HOLD_ON_ERROR":
                 outcome = active.outcome
+                hints = None
                 if outcome is not None and outcome.decision == "SUFFICIENT":
                     by_id = {hit.chunk_id: hit for hit in hits}
                     context = build_official_context([by_id[e] for e in outcome.evidence_ids if e in by_id], max_chunks=top_k)
                     reason = "ace_gate_sufficient"
+                    if outcome.source == "sev" and outcome.applicable_conditions and context.official_evidence:
+                        # The answer step sees exactly the SEV-verified evidence; hints point at those sources only.
+                        hints = VerifiedConditionHints([e.source_id for e in context.official_evidence], list(outcome.applicable_conditions))
+                        gate_summary["condition_hints"] = len(hints.conditions)
                 else:
                     context = build_official_context([])
                     reason = f"ace_gate_{outcome.decision.lower()}" if outcome is not None else "ace_gate_error_hold"
-                return {
+                update = {
                     "context": context,
                     "official_hits": [_hit_trace(hit) for hit in hits],
                     "answerability_reason": reason,
@@ -246,6 +254,9 @@ def build_rag_agent_graph(
                     "retrieval_latency_ms": round((context_started - retrieval_started) * 1000),
                     "context_latency_ms": round((perf_counter() - context_started) * 1000),
                 }
+                if hints is not None:
+                    update["condition_hints"] = hints
+                return update
         assessment = assess_answerability(state["inquiry_text"], hits)
         context = build_official_context(assessment.eligible_hits, max_chunks=top_k)
         if mode is GateMode.SHADOW:

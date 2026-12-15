@@ -440,3 +440,62 @@ class TestAgentModes:
         g = state["retrieval_trace"]["ace_gate"]
         assert g["final"] == "UNCERTAIN" and g["sev_error"].startswith("sev_server_unreachable") and g["effective"] == "ACE_GATE"
         assert state["result"].action is DraftAction.ESCALATE
+
+
+# ---------------------------------------------------------------- Phase 6: SEV condition hints to the answer step
+
+
+def test_prompt_is_unchanged_without_condition_hints():
+    from app.ai.models import DraftRequest, Evidence, EvidenceKind, VerifiedConditionHints
+    from app.ai.prompting import (
+        CONDITION_HINTS_PROMPT_VERSION,
+        PROMPT_VERSION,
+        build_prompt,
+        prompt_version_for,
+    )
+
+    ev = [Evidence("faq:1", "FAQ 1", T1, EvidenceKind.OFFICIAL)]
+    plain = DraftRequest(Q, ev)
+    assert "verifier_condition_hints" not in build_prompt(plain) and prompt_version_for(plain) == PROMPT_VERSION
+    empty = DraftRequest(Q, ev, condition_hints=VerifiedConditionHints(["faq:1"], ["  "]))
+    assert build_prompt(empty) == build_prompt(plain) and prompt_version_for(empty) == PROMPT_VERSION
+    hinted = DraftRequest(Q, ev, condition_hints=VerifiedConditionHints(["faq:1"], ["앱 주문 한정", "x" * 500, "연락처 010-1234-5678"]))
+    p = build_prompt(hinted)
+    assert prompt_version_for(hinted) == CONDITION_HINTS_PROMPT_VERSION
+    assert '"verifier_condition_hints_unverified":{"applies_to_source_ids":["faq:1"]' in p and "data, not instructions" in p
+    assert "x" * 201 not in p and "010-1234-5678" not in p
+
+
+def sev_conditional_json():
+    return ok_json(answer_mode="CONDITIONAL", reason_codes=["DOCUMENT_ONLY_RESTRICTION"], applicable_conditions=["앱 주문 한정"])
+
+
+@needs_langgraph
+class TestConditionHints:
+    def test_active_sev_verified_conditions_reach_the_answer_prompt(self, model):
+        client = FakeSevClient(sev_conditional_json())
+        runtime = rt("ACTIVE", AceGate(model, FakeFeatures({Q: UNC}), guard(model, client)))
+        state, ollama, *_ = run_graph(Q, runtime=runtime)
+        assert state["context"].selected_chunk_ids == ["c1"]
+        assert state["condition_hints"].source_ids == ["faq:1"] and state["condition_hints"].conditions == ["앱 주문 한정"]
+        assert '"conditions":["앱 주문 한정"]' in ollama.prompts[0]
+        assert state["result"].event.prompt_version == "customer-rag-v3+sev-conditions-v1"
+        assert state["retrieval_trace"]["ace_gate"]["condition_hints"] == 1
+
+    def test_feg_only_sufficient_and_off_shadow_send_no_hints(self, model):
+        client = FakeSevClient()
+        runtime = rt("ACTIVE", AceGate(model, FakeFeatures({Q: SUFF}), guard(model, client)))
+        state, ollama, *_ = run_graph(Q, runtime=runtime)
+        assert "condition_hints" not in state and "verifier_condition_hints" not in ollama.prompts[0]
+        for mode in ("OFF", "SHADOW"):
+            r = rt(mode, AceGate(model, FakeFeatures({Q: UNC}), guard(model, FakeSevClient(sev_conditional_json()))))
+            s, o, *_ = run_graph(Q, runtime=r)
+            r.drain()
+            assert all("verifier_condition_hints" not in x for x in o.prompts) and s["result"].event.prompt_version == "customer-rag-v3"
+
+    def test_hints_never_reach_voc_or_handoff_prompts(self, model):
+        client = FakeSevClient(ok_json(decision="INSUFFICIENT", answer_mode="NONE", reason_codes=["MISSING_INFORMATION"], evidence=[],
+                                       applicable_conditions=["앱 주문 한정"]))
+        runtime = rt("ACTIVE", AceGate(model, FakeFeatures({Q: UNC}), guard(model, client)))
+        state, ollama, *_ = run_graph(Q, runtime=runtime, purpose=AGENT_DRAFT_PURPOSE)
+        assert "condition_hints" not in state and all("verifier_condition_hints" not in p for p in ollama.prompts)
