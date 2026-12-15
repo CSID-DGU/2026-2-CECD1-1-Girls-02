@@ -38,6 +38,11 @@ class ErrorCode(Enum):
     LLM_TIMEOUT = (504, "AI 모델 응답 시간이 초과되었습니다.")
 
     # 500
+    ADMIN_UNAUTHORIZED = (401, "관리자 인증이 필요합니다.")
+    ADMIN_FORBIDDEN = (403, "관리자 권한이 없습니다.")
+    ACE_GATE_INSPECTOR_DISABLED = (404, "ACE-Gate 분석 기능이 활성화되어 있지 않습니다.")
+    ACE_GATE_ANALYSIS_BUSY = (429, "다른 ACE-Gate 분석이 진행 중입니다. 잠시 후 다시 시도해 주세요.")
+
     INTERNAL_SERVER_ERROR = (500, "서버 내부 오류가 발생했습니다.")
 
     def __init__(self, status: int, message: str) -> None:

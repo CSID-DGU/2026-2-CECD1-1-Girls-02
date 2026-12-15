@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Header from "./components/Header";
+import AceGateInspector from "./pages/AceGateInspector";
 import AgentWorkspace from "./pages/AgentWorkspace";
 import AuthScreen from "./pages/AuthScreen";
 import CustomerChat from "./pages/CustomerChat";
@@ -36,6 +37,7 @@ export default function App() {
     if (view === "inquiries") return <InquiryHistory onSelect={openInquiry} onCreate={() => changeView("inquiry-new")} />;
     if (view === "inquiry-detail") return <InquiryDetail inquiryId={selectedInquiryId} onBack={() => setView("inquiries")} />;
     if (view === "dashboard") return <Dashboard />;
+    if (view === "ace-gate") return <AceGateInspector />;
     return <AgentWorkspace />;
   };
 

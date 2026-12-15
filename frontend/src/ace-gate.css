@@ -1,0 +1,77 @@
+/* ACE-Gate 분석 (관리자). 기존 토큰(색상 #2868d9·#15233b·#e2e8f1, panel·chip·inquiry-status·metric-list)을 그대로 재사용한다. */
+.ace-page{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.ace-page>*,.ace-compare>*,.ace-chart-row>*,.ace-research-bars>*{min-width:0}
+.ace-page .customer-page-heading{margin-bottom:0}
+.ace-tabs{margin:0}
+.ace-card{padding:22px}
+.ace-card h3{margin:0 0 14px;font-size:15px;letter-spacing:-.3px;color:#1b2c4a}
+.ace-form{display:grid;gap:14px}
+.ace-form textarea{resize:vertical}
+.ace-form-row{display:grid;grid-template-columns:minmax(160px,.6fr) minmax(180px,.8fr) auto;gap:14px;align-items:end}
+.ace-form-actions{display:flex;gap:8px;justify-content:flex-end}
+.ace-compare{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ace-compare>.panel{margin:0}
+.ace-dl{display:grid;gap:9px;margin:0}
+.ace-dl>div{display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:baseline;font-size:12px}
+.ace-dl dt{color:#8492a6;font-weight:700;font-size:11px}
+.ace-dl dd{margin:0;color:#33445e;overflow-wrap:anywhere}
+.ace-dl small,.ace-route small{color:#8492a6}
+.ace-page code{font:500 11px "DM Mono",monospace;color:#4776b3;background:#f5f9ff;border-radius:4px;padding:1px 4px;overflow-wrap:anywhere}
+.ace-ids{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}
+.ace-term{text-decoration:underline dotted #9fb4d4;text-underline-offset:3px;cursor:help}
+.ace-alert{border-color:#f2ddc7;background:#fffaf5;color:#905d25;font-size:12px}
+.ace-alert p,.ace-alert ul{margin:6px 0 0;font-size:11px;line-height:1.6}
+.ace-alert.info{border-color:#dceafa;background:#f0f6ff;color:#3d6fae}
+.ace-diff{border-color:#f6dbb9;background:#fffaf3;font-size:13px}
+.ace-route{display:grid;gap:7px;justify-items:start;padding:14px;border:1px solid #eef2f7;border-radius:10px;font-size:12px}
+.ace-route>span:first-child{color:#8492a6;font-weight:700;font-size:11px}
+.ace-table-wrap{overflow-x:auto}
+.ace-table{width:100%;border-collapse:collapse;font-size:12px;color:#33445e}
+.ace-table th{text-align:left;color:#8492a6;font-size:10px;font-weight:700;padding:8px;border-bottom:1px solid #e2e8f1;white-space:nowrap}
+.ace-table td{padding:9px 8px;border-bottom:1px solid #eef2f7;vertical-align:top;white-space:nowrap}
+.ace-table tr.adopted td{background:#f4fbf7}
+.ace-table tr.muted td{color:#9aa7ba}
+.ace-table.compact td,.ace-table.compact th{padding:6px 8px}
+.ace-title{max-width:220px;overflow:hidden;text-overflow:ellipsis;color:#8492a6;font-size:10px;margin-top:3px}
+.ace-excerpt td{white-space:normal;background:#f9fafc}
+.ace-excerpt p{margin:6px 0;line-height:1.7;color:#45536a}
+.ace-mini{padding:5px 8px;font-size:10px}
+.ace-chart{display:grid;gap:12px}
+.ace-axis{display:flex;justify-content:space-between;margin-left:190px;color:#9aa7ba;font:500 9px "DM Mono",monospace}
+.ace-chart-row{display:grid;grid-template-columns:180px 1fr;gap:10px;align-items:center}
+.ace-chart-label{display:grid;gap:4px;justify-items:start}
+.ace-bars{display:grid;gap:3px}
+.ace-bar-line{display:grid;grid-template-columns:44px 1fr 50px;gap:8px;align-items:center;font-size:10px;color:#6e7d91}
+.ace-bar-line em{font-style:normal;font-family:"DM Mono",monospace;text-align:right}
+.ace-bar-track{position:relative;height:9px;border-radius:99px;background:#f0f3f8}
+.ace-bar-track b{position:absolute;top:-3px;bottom:-3px;width:2px;background:#d96c6c}
+.ace-bar{display:block;height:100%;border-radius:99px}
+.ace-bar.dense{background:#9fb4d4}.ace-bar.mv{background:#2868d9}.ace-bar.sv1{background:#36ae70}.ace-bar.risk{background:#e4a460}
+.ace-pipeline{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;counter-reset:s}
+.ace-pipeline li{display:grid;gap:6px;justify-items:start;padding:11px 12px;border:1px solid #e4eaf2;border-radius:10px;font-size:12px;counter-increment:s}
+.ace-pipeline li strong:before{content:counter(s) ". ";color:#6386bd;font:500 10px "DM Mono",monospace}
+.ace-pipeline small{color:#8492a6;font-size:10px}
+.ace-boundary{display:grid;gap:8px}
+.ace-zone-track{position:relative;display:flex;height:34px;border-radius:9px;overflow:visible}
+.ace-zone{display:flex;align-items:center;justify-content:center;font:500 9px "DM Mono",monospace;letter-spacing:.5px;overflow:hidden}
+.ace-zone.insufficient{background:#fff0e8;color:#a65d2c;border-radius:9px 0 0 9px}
+.ace-zone.uncertain{background:#fff5df;color:#9b6a1e}
+.ace-zone.sufficient{flex:1;background:#eaf8f0;color:#26835a;border-radius:0 9px 9px 0}
+.ace-marker{position:absolute;top:-4px;bottom:-4px;width:2px;background:#7f9bc2;transform:translateX(-1px)}
+.ace-marker.top{width:4px;background:#15233b;transform:translateX(-2px)}
+.ace-boundary-axis{position:relative;height:16px;color:#8492a6;font:500 9px "DM Mono",monospace}
+.ace-boundary-axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.ace-boundary-axis span:first-child{left:0;transform:none}.ace-boundary-axis span:last-child{right:0;transform:none}
+.ace-boundary-note{margin:4px 0 0;font-size:12px;color:#33445e}
+.ace-risk{display:grid;gap:5px;margin-top:12px}.ace-risk small{color:#8492a6;font-size:10px}
+.ace-warn{color:#905d25}
+.ace-quotes{margin:0;padding-left:18px;display:grid;gap:10px;font-size:12px}.ace-quotes p{margin:5px 0 0;color:#45536a;line-height:1.7}
+.ace-findings{margin:0 0 14px;padding-left:18px;display:grid;gap:7px;font-size:12px;color:#33445e;line-height:1.6}
+.ace-goals{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
+.ace-goals .stat-card{justify-items:start}
+.ace-research-bars{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.ace-research-metric{display:grid;gap:6px;font-size:12px}
+.ace-research-metric small{color:#8492a6;font-weight:500}
+.ace-research-metric .ace-bar-line{grid-template-columns:130px 1fr 50px}
+@media(max-width:900px){.ace-compare,.ace-research-bars{grid-template-columns:1fr}.ace-form-row{grid-template-columns:1fr 1fr}.ace-form-actions{grid-column:1/-1}.ace-goals{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:620px){.ace-form-row{grid-template-columns:1fr}.ace-dl>div{grid-template-columns:1fr;gap:3px}.ace-chart-row{grid-template-columns:1fr}.ace-axis{margin-left:0}.ace-card{padding:18px}.ace-goals{grid-template-columns:1fr}}

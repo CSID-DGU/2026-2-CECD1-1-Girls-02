@@ -31,6 +31,7 @@ class RagAgentRuntime:
     orchestrator: DraftOrchestrator
     graph: Any
     evidence_gate: AceGateRuntime | None = None
+    embedder: Any = None                     # the shared BGE-M3 instance (reused by the admin Decision Inspector)
 
     def warmup(self) -> None:
         """Load the query embedder (and, unless ACE-Gate is OFF, its frozen model) before the first request."""
@@ -80,7 +81,7 @@ def build_rag_agent_runtime(settings: Settings) -> RagAgentRuntime:
         ),
         evidence_gate=evidence_gate,
     )
-    return RagAgentRuntime(search=search, orchestrator=orchestrator, graph=graph, evidence_gate=evidence_gate)
+    return RagAgentRuntime(search=search, orchestrator=orchestrator, graph=graph, evidence_gate=evidence_gate, embedder=embedder)
 
 
 def build_voc_reference_search(settings: Settings, embedder: BgeM3Embedder) -> VocReferenceSearch:
@@ -99,3 +100,22 @@ def get_rag_agent_runtime() -> RagAgentRuntime:
     from app.core.config import get_settings
 
     return build_rag_agent_runtime(get_settings())
+
+
+@lru_cache
+def get_ace_gate_inspector():
+    """Admin-only Decision Inspector over the service runtime's search, embedder and orchestrator rules.
+
+    The service keeps its own ``ace_gate_mode``.  When that mode is OFF, a separate frozen gate is built
+    from a copy of the settings (never by changing the environment) and shares the same BGE-M3 instance.
+    """
+    from app.ai.evidence_gate.runtime.inspector import AceGateInspector
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    runtime = get_rag_agent_runtime()
+    gate_runtime = runtime.evidence_gate
+    if gate_runtime is None or gate_runtime.mode.value == "OFF":
+        gate_runtime = build_ace_gate_runtime(settings.model_copy(update={"ace_gate_mode": "ACTIVE"}), runtime.embedder)
+    return AceGateInspector(search=runtime.search, orchestrator=runtime.orchestrator, gate_runtime=gate_runtime,
+                            top_k=settings.rag_top_k, voc_fallback_enabled=settings.rag_voc_fallback_enabled)
