@@ -50,6 +50,7 @@ class RequestFeatures:
     n_query_constraints: int
     timings_ms: dict[str, float] = field(default_factory=dict)
     cache_stats: dict[str, int] = field(default_factory=dict)
+    query_analysis: Any = None            # QRE-Lite QueryAnalysis of this request (inspection only)
 
     def similarity(self, ids: Sequence[str]) -> dict[tuple[str, str], float]:
         return {(a, b): float(self.dense[a] @ self.dense[b]) for a in ids for b in ids if a != b and a in self.dense and b in self.dense}
@@ -169,4 +170,4 @@ class FeatureBuilder:
             stats = {k: cache.stats[k] - before.get(k, 0) for k in cache.stats}
         return RequestFeatures(rows, texts, sigs, dense, len(qa.explicit_constraints),
                                {"qre_ms": round(t_qre * 1000, 2), "query_encode_ms": round(t_enc * 1000, 2), "features_ms": round(t_rows * 1000, 2)},
-                               stats)
+                               stats, qa)

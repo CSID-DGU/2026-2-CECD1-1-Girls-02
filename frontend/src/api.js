@@ -101,6 +101,15 @@ export async function createInquiryAiDraft(inquiryId) {
   return request(`/inquiries/${internalId}/ai-draft`, { method: "POST" });
 }
 
+// ---------- ACE-Gate 분석 (관리자) ----------
+/** 질문과 관리자 토큰은 저장하지 않는다. requestType: CUSTOMER_CHAT | AGENT_DRAFT */
+export const analyzeAceGate = ({ question, requestType }, adminToken) =>
+  request("/api/v1/admin/ace-gate/analyze", {
+    method: "POST",
+    body: { question, requestType },
+    headers: adminToken ? { "X-Admin-Token": adminToken } : {},
+  });
+
 // ---------- 운영 ----------
 /** 503이어도 서비스별 상태가 data에 담겨 오므로 그대로 돌려준다. */
 export async function getHealth() {

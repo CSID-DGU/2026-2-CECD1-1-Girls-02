@@ -7,6 +7,7 @@ const CUSTOMER_MENU = [
 const ADMIN_MENU = [
   ["agent", "상담원 워크스페이스"],
   ["dashboard", "대시보드"],
+  ["ace-gate", "ACE-Gate 분석"],
 ];
 
 export default function Header({ view, isAuth, onViewChange }) {

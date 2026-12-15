@@ -86,7 +86,8 @@ def test_prompt_redacts_direct_identifiers() -> None:
 
 def test_prompt_contains_the_customer_rag_v2_safety_contract() -> None:
     prompt = build_prompt(DraftRequest("포인트 적립 기준이 궁금해요.", [OFFICIAL]))
-    assert PROMPT_VERSION == "customer-rag-v2"
+    # Version bumped to v3 with the stricter output contract (bae0b6f); the safety contract below is unchanged.
+    assert PROMPT_VERSION == "customer-rag-v3"
     assert "source ids only in cited_source_ids" in prompt
     assert "own account, points, coupons, payment, or order" in prompt
     assert "If action is ESCALATE: draft_text must be null" in prompt

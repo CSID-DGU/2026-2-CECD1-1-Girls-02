@@ -6,6 +6,7 @@ from time import perf_counter
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.admin_ace_gate import router as admin_ace_gate_router
 from app.api.admin_inquiries import router as admin_inquiries_router
 from app.api.admin_metrics import router as admin_metrics_router
 from app.api.ai_drafts import router as ai_drafts_router
@@ -71,4 +72,5 @@ app.include_router(stores_router)
 app.include_router(inquiries_router)
 app.include_router(admin_inquiries_router)
 app.include_router(admin_metrics_router)
+app.include_router(admin_ace_gate_router)
 app.include_router(chat_router)

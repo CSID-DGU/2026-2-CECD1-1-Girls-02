@@ -146,8 +146,12 @@ class AceGate:
         self.model, self.features, self.sev = model, features, sev
 
     def assess(self, query: str, hits: Sequence[RetrievedChunk], *, mode: str, trace_id: str | None = None,
-               allow_sev: bool = True) -> AceGateOutcome:
-        """Raises :class:`FeatureError` when features cannot be computed (caller applies the error policy)."""
+               allow_sev: bool = True, inspect: dict[str, Any] | None = None) -> AceGateOutcome:
+        """Raises :class:`FeatureError` when features cannot be computed (caller applies the error policy).
+
+        ``inspect`` (admin Decision Inspector only) receives the intermediate objects of this same call
+        (request features, Lite decision, SEV result).  It never changes the decision.
+        """
         t_all = perf_counter()
         trace: dict[str, Any] = {"schema": TRACE_SCHEMA, "trace_id": trace_id or uuid.uuid4().hex, "mode": mode,
                                  **self.model.trace_info(), "retrieval": [{"chunk_id": h.chunk_id, "document_id": str(h.metadata.get("document_id") or ""),
@@ -192,6 +196,8 @@ class AceGate:
                         "error": err, "supported_ids": list(sres.supported_evidence_ids) if sres else [],
                         "latency_ms": sres.latency_ms if sres else None, "attempts": sres.attempts if sres else 0}
         timings["total_ms"] = round((perf_counter() - t_all) * 1000, 2)
+        if inspect is not None:
+            inspect.update({"features": rf, "lite": lite, "sev_result": sres, "sev_sent": sent})
         trace.update({"final": fused.decision, "source": fused.source, "final_evidence_ids": list(fused.evidence_ids),
                       "fusion_notes": list(fused.notes), "timings_ms": timings})
         return AceGateOutcome(fused.decision, tuple(fused.evidence_ids), d, sres is not None, str(sres.decision) if sres else None,
